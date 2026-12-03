@@ -1,0 +1,3285 @@
+<!DOCTYPE html>
+<html lang="th" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>นักสืบต้านทุจริต: ปฏิบัติการลับ (AR QR Detective)</title>
+
+  <!-- Google Fonts: Prompt อ่านง่าย ทันสมัย -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {                
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'sans-serif'],
+          },
+          boxShadow: {
+            soft: '0 10px 30px -5px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.04)',
+            'soft-dark': '0 10px 30px -5px rgba(0, 0, 0, 0.45)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- jsQR CDN สำหรับสแกน QR Code แบบเรียลไทม์และจากไฟล์ภาพ -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" crossorigin="anonymous"></script>
+
+  <!-- QRCode.js CDN สำหรับสร้างภาพ QR Code ทั้ง 20 คดี -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" crossorigin="anonymous"></script>
+
+  <!-- MediaPipe Hands & Camera Utils CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      transition: background-color 0.35s ease, color 0.35s ease;
+    }
+
+    /* พื้นหลังโทนพาสเทลสดใส & Dark Mode */
+    .bg-detective-light {
+      background: linear-gradient(135deg, #e0f2fe 0%, #fce7f3 35%, #fef3c7 70%, #d1fae5 100%);
+      background-size: 200% 200%;
+      animation: gradientShift 14s ease infinite;
+    }
+
+    .dark .bg-detective-light {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #172554 100%);
+      background-size: 200% 200%;
+    }
+
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* เอฟเฟกต์ Glassmorphism แฟ้มคดีนักสืบ */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 2px solid rgba(255, 255, 255, 0.92);
+    }
+
+    .dark .glass-card {
+      background: rgba(30, 41, 59, 0.86);
+      border: 2px solid rgba(148, 163, 184, 0.25);
+    }
+
+    /* แท็บหัวแฟ้มคดี */
+    .folder-tab {
+      position: relative;
+    }
+    .folder-tab::before {
+      content: '';
+      position: absolute;
+      top: -12px;
+      left: 24px;
+      width: 110px;
+      height: 14px;
+      background: inherit;
+      border-top-left-radius: 14px;
+      border-top-right-radius: 14px;
+      border-top: 2px solid rgba(255, 255, 255, 0.92);
+      border-left: 2px solid rgba(255, 255, 255, 0.92);
+      border-right: 2px solid rgba(255, 255, 255, 0.92);
+    }
+    .dark .folder-tab::before {
+      border-color: rgba(148, 163, 184, 0.25);
+    }
+
+    /* เส้นเลเซอร์สแกน QR Code */
+    @keyframes scanLaser {
+      0%, 100% { top: 8%; }
+      50% { top: 88%; }
+    }
+    .laser-line {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #10b981, #34d399, #10b981, transparent);
+      box-shadow: 0 0 12px 2px rgba(16, 185, 129, 0.85);
+      border-radius: 9999px;
+      animation: scanLaser 2.2s ease-in-out infinite;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSlow 2.8s ease-in-out infinite;
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.9) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* เคอร์เซอร์แว่นขยาย AR Hand Mode */
+    #ar-cursor {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 54px;
+      height: 54px;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .pinch-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 4px solid #f59e0b;
+      background: rgba(251, 191, 36, 0.22);
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    #ar-cursor.pinching .pinch-ring {
+      transform: scale(0.65);
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.35);
+    }
+    .ar-hover {
+      transform: scale(1.03);
+      outline: 3px solid #f59e0b;
+    }
+
+    /* แสดงภาพจากกล้องหน้าแบบกระจกเงา (Mirror) เพื่อให้ส่องการ์ด QR ได้ถนัดมือ */
+    .mirror-camera {
+      transform: scaleX(-1);
+      -webkit-transform: scaleX(-1);
+    }
+  </style>
+</head>
+<body class="bg-detective-light text-slate-800 dark:text-slate-100 flex flex-col items-center justify-center">
+
+  <!-- พื้นหลังกล้องหน้า AR Passthrough (แบบกระจกเงา) -->
+  <video id="camera-stream" playsinline muted class="hidden fixed inset-0 w-full h-full object-cover z-0 mirror-camera"></video>
+  <!-- ฉากจำลองสถานที่เกิดเหตุสวยๆ กรณีไม่ได้เปิดกล้อง -->
+  <div id="virtual-scene-bg" class="hidden fixed inset-0 z-0 pointer-events-none opacity-45 dark:opacity-35 transition-all duration-500"></div>
+  <div id="ar-camera-tint" class="hidden fixed inset-0 bg-slate-900/20 backdrop-blur-[1px] z-0 pointer-events-none"></div>
+
+  <!-- Canvas ลับสำหรับประมวลผลเฟรม QR Code (jsQR) -->
+  <canvas id="qr-worker-canvas" class="hidden"></canvas>
+  <!-- Input ลับสำหรับอัปโหลดภาพ QR Code จากเครื่อง -->
+  <input type="file" id="qr-file-input" accept="image/*" class="hidden" onchange="handleQRImageUpload(event)" />
+
+  <!-- Canvas สำหรับพลุกระดาษ -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+  <!-- เคอร์เซอร์แว่นขยาย AR Hand Mode -->
+  <div id="ar-cursor">
+    <div class="pinch-ring"></div>
+    <span class="text-3xl drop-shadow-md select-none">🔍</span>
+  </div>
+
+  <!-- แถบควบคุมด้านบน (Header) -->
+  <header class="w-full flex flex-col items-center justify-center px-4 pt-3 pb-1 z-30">
+    <div class="w-full max-w-md flex items-center justify-between glass-card rounded-3xl px-4 py-2 shadow-soft dark:shadow-soft-dark">
+      <div class="flex items-center gap-2 cursor-pointer" onclick="exitSimulationToHQ()">
+        <span class="text-2xl">🕵️‍♂️</span>
+        <div>
+          <p class="text-[11px] font-bold text-sky-700 dark:text-sky-300 leading-none">วิชาต้านทุจริตศึกษา</p>
+          <p class="text-sm font-extrabold text-slate-800 dark:text-white leading-tight">AR QR Detective</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <!-- สมุดพกตราประทับนักสืบ -->
+        <button onclick="openBadgeBook()" aria-label="สมุดพกนักสืบ"
+          class="px-2.5 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 flex items-center justify-center gap-1 text-xs font-extrabold shadow-sm hover:scale-105 active:scale-95 transition">
+          <span>🏅</span>
+          <span id="header-badge-count">0/20</span>
+        </button>
+        <!-- ปุ่มเปิด/ปิดเสียง -->
+        <button id="btn-sound" onclick="toggleSound()" aria-label="เปิดหรือปิดเสียง"
+          class="w-10 h-10 rounded-2xl bg-amber-100 dark:bg-slate-700 text-amber-700 dark:text-amber-300 flex items-center justify-center text-base font-bold shadow-sm hover:scale-105 active:scale-95 transition">
+          🔊
+        </button>
+        <!-- ปุ่มสลับ Dark Mode -->
+        <button id="btn-theme" onclick="toggleTheme()" aria-label="สลับโหมดมืดหรือสว่าง"
+          class="w-10 h-10 rounded-2xl bg-sky-100 dark:bg-slate-700 text-sky-700 dark:text-amber-300 flex items-center justify-center text-base font-bold shadow-sm hover:scale-105 active:scale-95 transition">
+          🌙
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- พื้นที่เนื้อหาหลัก -->
+  <main class="w-full flex-1 flex flex-col items-center justify-center px-4 py-2 z-20">
+
+    <!-- ================= 1. หน้าแรก: DETECTIVE HQ ================= -->
+    <section id="screen-hq" class="w-full max-w-md flex flex-col items-center justify-center animate-pop">
+      <div class="w-full glass-card folder-tab rounded-3xl p-6 mt-3 shadow-soft dark:shadow-soft-dark flex flex-col items-center justify-center text-center">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-200/85 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-xs font-bold mb-2">
+          <span>🚨 ศูนย์บัญชาการนักสืบ</span>
+          <span>•</span>
+          <span>ปฏิบัติการ 20 คดี</span>
+        </div>
+
+        <div class="text-5xl my-1 animate-float">🕵️‍♀️📱🔍</div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-800 dark:text-white tracking-tight">
+          นักสืบต้านทุจริต
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1 mb-3">
+          สแกน QR Code คดีไหนก่อนก็ได้แบบอิสระ เพื่อเข้าสู่ฉากจำลอง AR ค้นหาเบาะแสและปิดคดี!
+        </p>
+
+        <!-- แถบความคืบหน้าภารกิจ 20 คดี -->
+        <div class="w-full bg-white/85 dark:bg-slate-800/90 rounded-2xl p-3 mb-4 border border-sky-200 dark:border-slate-700 text-left">
+          <div class="flex items-center justify-between text-xs font-extrabold mb-1.5">
+            <span class="text-slate-700 dark:text-slate-200">📊 ความคืบหน้าภารกิจนักสืบ</span>
+            <span id="hq-progress-text" class="text-emerald-600 dark:text-emerald-300">สำรวจแล้ว 0 / 20 คดี</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+            <div id="hq-progress-bar" class="h-full rounded-full bg-gradient-to-r from-sky-500 via-emerald-500 to-amber-400 transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <div class="flex items-center justify-between text-[11px] font-bold mt-1.5 text-slate-500 dark:text-slate-400">
+            <span id="hq-solved-count" class="text-emerald-600 dark:text-emerald-400">🎖️ ปิดคดีสำเร็จ: 0</span>
+            <span id="hq-skipped-count" class="text-amber-600 dark:text-amber-400">⏭️ ตอบผิด/ข้ามข้อ: 0</span>
+          </div>
+        </div>
+
+        <!-- ปุ่มหลัก: เปิดกล้องสแกน QR Code คดีลับ -->
+        <button onclick="openQRScanner()"
+          class="w-full py-4 px-5 rounded-3xl bg-gradient-to-r from-sky-500 via-blue-500 to-indigo-500 hover:brightness-105 text-white font-extrabold text-base sm:text-lg shadow-soft flex items-center justify-between transition transform hover:scale-[1.02] active:scale-95 mb-3">
+          <span class="flex items-center gap-3">
+            <span class="text-2xl bg-white/25 p-2 rounded-2xl">📸</span>
+            <span class="text-left">
+              <span class="block leading-tight">เปิดกล้องหน้าสแกน QR Code</span>
+              <span class="block text-xs font-normal text-sky-100">ส่องการ์ดหลักฐาน หรืออัปโหลดภาพ QR</span>
+            </span>
+          </span>
+          <span class="text-xl">▶</span>
+        </button>
+
+        <!-- ปุ่มรอง 3 ปุ่ม -->
+        <div class="w-full flex flex-col gap-2.5">
+          <button onclick="openQuickCaseSelector()"
+            class="w-full py-3 px-4 rounded-3xl bg-pink-100/90 dark:bg-pink-950/60 hover:bg-pink-200/90 border border-pink-300 dark:border-pink-800 text-pink-900 dark:text-pink-100 font-bold text-sm shadow-sm flex items-center justify-between transition active:scale-95">
+            <span class="flex items-center gap-2.5">
+              <span class="text-xl">🗺️</span>
+              <span>แผนผังภารกิจ 20 ฐาน (เลือกคดี 1-20)</span>
+            </span>
+            <span>➔</span>
+          </button>
+
+          <button onclick="openQRCardsModal()"
+            class="w-full py-3 px-4 rounded-3xl bg-amber-100/90 dark:bg-amber-900/50 hover:bg-amber-200/90 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-100 font-bold text-sm shadow-sm flex items-center justify-between transition active:scale-95">
+            <span class="flex items-center gap-2.5">
+              <span class="text-xl">🖨️</span>
+              <span>การ์ด QR Code 20 คดี (พิมพ์/ดาวน์โหลด)</span>
+            </span>
+            <span>📂</span>
+          </button>
+
+          <button onclick="openBadgeBook()"
+            class="w-full py-3 px-4 rounded-3xl bg-emerald-100/90 dark:bg-emerald-950/60 hover:bg-emerald-200/90 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100 font-bold text-sm shadow-sm flex items-center justify-between transition active:scale-95">
+            <span class="flex items-center gap-2.5">
+              <span class="text-xl">🏅</span>
+              <span>สมุดพกตราประทับ & ใบประกาศเกียรติคุณ</span>
+            </span>
+            <span>🏆</span>
+          </button>
+        </div>
+
+        <!-- ตัวเลือกเปิด/ปิด AR Hand Mode -->
+        <div class="w-full mt-4 pt-3.5 border-t border-slate-200/80 dark:border-slate-700 flex flex-col items-center justify-center">
+          <div class="w-full flex items-center justify-between bg-emerald-50/90 dark:bg-slate-800/90 rounded-2xl px-4 py-2.5 border border-emerald-200 dark:border-slate-700">
+            <div class="flex items-center gap-2.5 text-left">
+              <span class="text-2xl">🖐️</span>
+              <div>
+                <p class="text-xs sm:text-sm font-bold text-slate-800 dark:text-white leading-tight">AR Hand Mode (ไร้สัมผัส)</p>
+                <p id="hand-mode-desc" class="text-[11px] text-slate-500 dark:text-slate-400">ใช้นิ้วชี้เลื่อน • บีบนิ้วโป้ง+ชี้เพื่อคลิก</p>
+              </div>
+            </div>
+            <button id="toggle-hand-btn" onclick="toggleHandMode()" role="switch" aria-checked="false"
+              class="relative inline-flex h-8 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-300 dark:bg-slate-600 transition-colors duration-200 ease-in-out">
+              <span id="toggle-hand-knob" class="pointer-events-none inline-block h-7 w-7 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out translate-x-0"></span>
+            </button>
+          </div>
+          <div id="hq-alert-box" class="hidden w-full mt-2 px-3 py-2 rounded-2xl bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-200 text-xs font-medium text-center"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 2. หน้าจอกล้องสแกน QR CODE (LIVE AR SCANNER + FALLBACK) ================= -->
+    <!-- ================= 2. หน้าจอกล้องสแกน QR CODE (FRONT CAMERA ONLY + FALLBACK) ================= -->
+    <section id="screen-scanner" class="hidden w-full max-w-md flex-col items-center justify-center animate-pop">
+      <div class="w-full glass-card rounded-3xl p-5 shadow-2xl flex flex-col items-center justify-center text-center">
+        <div class="w-full flex items-center justify-between mb-2">
+          <button onclick="stopCameraAndGoHQ()"
+            class="px-3.5 py-1.5 rounded-2xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold active:scale-95 transition">
+            ◀ กลับหน้าหลัก
+          </button>
+
+          <!-- ป้ายกำกับโหมดกล้องหน้า -->
+          <span class="px-3 py-1.5 rounded-2xl bg-sky-100 dark:bg-sky-900/70 text-sky-800 dark:text-sky-200 text-xs font-extrabold flex items-center gap-1">
+            <span>🤳</span>
+            <span>โหมดกล้องหน้า</span>
+          </span>
+        </div>
+
+        <!-- กรอบเล็งเป้าหมาย (AR Viewfinder HUD) -->
+        <div class="relative w-60 h-60 sm:w-64 sm:h-64 rounded-3xl border-4 border-sky-400/80 bg-slate-900/30 overflow-hidden flex flex-col items-center justify-center my-2 shadow-inner">
+          <div class="absolute top-3 left-3 w-7 h-7 border-t-4 border-l-4 border-amber-400 rounded-tl-xl"></div>
+          <div class="absolute top-3 right-3 w-7 h-7 border-t-4 border-r-4 border-amber-400 rounded-tr-xl"></div>
+          <div class="absolute bottom-3 left-3 w-7 h-7 border-b-4 border-l-4 border-amber-400 rounded-bl-xl"></div>
+          <div class="absolute bottom-3 right-3 w-7 h-7 border-b-4 border-r-4 border-amber-400 rounded-br-xl"></div>
+
+          <div class="laser-line"></div>
+
+          <div id="viewfinder-overlay-msg" class="bg-slate-900/65 backdrop-blur-sm px-3 py-1.5 rounded-2xl text-white text-xs font-semibold mx-3">
+            ส่อง QR Code ให้อยู่ในกรอบ
+          </div>
+        </div>
+
+        <p id="scanner-status-text" class="text-sm font-bold text-slate-800 dark:text-white mt-1">
+          🔍 กำลังค้นหาหลักฐาน QR Code...
+        </p>
+
+        <!-- กล่องแจ้งเตือนกรณีเบราว์เซอร์บล็อกกล้อง (Smart Fallback Alert) -->
+        <div id="camera-fallback-alert" class="hidden w-full mt-2 p-2.5 rounded-2xl bg-amber-100/95 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs text-left leading-relaxed">
+          <p class="font-extrabold">⚠️ ไม่สามารถเข้าถึงกล้องหน้าได้:</p>
+          <p id="camera-error-reason" class="text-[11px] mt-0.5">เบราว์เซอร์บล็อกสิทธิ์กล้องหรือกำลังเปิดในหน้าต่างพรีวิว คุณสามารถอัปโหลดภาพ QR Code หรือกดจำลองการสแกนด้านล่างได้ทันที</p>
+        </div>
+
+        <!-- ปุ่มตัวช่วยสแกนสำรอง (ใช้ได้จริง 100% แม้ไม่มีกล้อง) -->
+        <div class="w-full grid grid-cols-2 gap-2 mt-3">
+          <button onclick="triggerQRImageUpload()"
+            class="py-2.5 px-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+            <span>🖼️</span>
+            <span>อัปโหลดรูป QR</span>
+          </button>
+          <button onclick="openQuickCaseSelector()"
+            class="py-2.5 px-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+            <span>🗺️</span>
+            <span>เลือกฐาน 1-20</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 3. หน้าจอจำลองเหตุการณ์ AR (AR CRIME SCENE SIMULATION) ================= -->
+    <section id="screen-simulation" class="hidden w-full max-w-md flex-col items-center justify-center animate-pop">
+      <!-- แถบหัวข้อคดีด้านบน -->
+      <div class="w-full glass-card rounded-3xl px-4 py-2.5 mb-2.5 shadow-soft flex items-center justify-between">
+        <button onclick="exitSimulationToHQ()"
+          class="px-3 py-1.5 rounded-2xl bg-slate-200/90 dark:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold active:scale-95 transition">
+          ◀ ออกคดี
+        </button>
+        <div class="text-center px-2">
+          <span id="sim-case-code" class="text-[11px] font-extrabold text-amber-600 dark:text-amber-300 block leading-none">CASE_01</span>
+          <span id="sim-case-title" class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white line-clamp-1">ชื่อคดี</span>
+        </div>
+        <span id="sim-clue-progress" class="px-2.5 py-1 rounded-2xl bg-sky-100 dark:bg-sky-900/70 text-sky-800 dark:text-sky-200 text-xs font-extrabold shrink-0">
+          หลักฐาน 0/3
+        </span>
+      </div>
+
+      <!-- ฉากจำลองสถานที่เกิดเหตุ + ตัวละครพยาน (NPC) -->
+      <div class="w-full glass-card folder-tab rounded-3xl p-4 mt-2 shadow-soft dark:shadow-soft-dark flex flex-col items-center justify-center">
+        <div class="w-full flex items-center justify-between text-xs mb-2 gap-2">
+          <span id="sim-location" class="px-3 py-1 rounded-full bg-pink-100 dark:bg-pink-900/60 text-pink-800 dark:text-pink-200 font-bold truncate">
+            📍 สถานที่เกิดเหตุ
+          </span>
+          <span id="sim-bg-badge" class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-300 shrink-0">
+            ● โหมดจำลอง AR
+          </span>
+        </div>
+
+        <!-- กล่องบทสนทนาตัวละครพยาน (Typewriter Effect) -->
+        <div class="w-full bg-white/90 dark:bg-slate-800/95 rounded-2xl p-3 border border-sky-200 dark:border-slate-700 flex items-start gap-3 mb-3">
+          <div class="flex flex-col items-center shrink-0">
+            <div id="sim-npc-avatar" class="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center text-3xl animate-float">
+              👷
+            </div>
+            <span id="sim-npc-name" class="text-[10px] font-bold text-slate-600 dark:text-slate-300 mt-1 text-center max-w-[68px] leading-tight">พยาน</span>
+          </div>
+          <div class="flex-1 text-left">
+            <p class="text-[11px] font-bold text-sky-700 dark:text-sky-300 mb-0.5">💬 คำให้การพยานในพื้นที่:</p>
+            <p id="sim-dialogue-text" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed min-h-[3.5rem]"></p>
+          </div>
+        </div>
+
+        <!-- จุดตรวจสอบหลักฐาน 3 จุด (Interactive AR Hotspots) -->
+        <div class="w-full flex flex-col items-center justify-center">
+          <p class="text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-2">
+            🔍 แตะสำรวจหลักฐานทั้ง 3 จุดเพื่อปลดล็อกแฟ้มวิเคราะห์:
+          </p>
+          <div id="sim-clues-grid" class="w-full grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <!-- กล่องแสดงรายละเอียดหลักฐานที่กำลังตรวจสอบ -->
+        <div id="clue-inspector-box" class="hidden w-full mt-3 bg-amber-50/95 dark:bg-slate-800 rounded-2xl p-3 border-2 border-amber-300 dark:border-amber-600 text-left animate-pop">
+          <div class="flex items-center justify-between mb-1">
+            <span id="inspector-title" class="text-xs font-extrabold text-amber-800 dark:text-amber-300">📄 หลักฐาน</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-bold">เก็บหลักฐานแล้ว ✓</span>
+          </div>
+          <p id="inspector-desc" class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed"></p>
+        </div>
+
+        <!-- ปุ่มเปิดแฟ้มวิเคราะห์ -->
+        <button id="btn-open-analysis" onclick="openAnalysisModal()" disabled
+          class="w-full mt-3.5 py-3.5 px-5 rounded-3xl bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-extrabold text-sm sm:text-base transition flex items-center justify-center gap-2 cursor-not-allowed">
+          <span>🔒 สำรวจหลักฐานให้ครบ 3 จุดก่อนวิเคราะห์ (0/3)</span>
+        </button>
+      </div>
+    </section>
+  <!-- ================= MODAL 1: การ์ด QR CODE ทั้ง 20 คดี (ดาวน์โหลด PNG / พิมพ์ A4) ================= -->
+  <div id="modal-qr-cards" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[88dvh] glass-card rounded-3xl p-5 shadow-2xl flex flex-col items-center justify-between animate-pop">
+      <div class="w-full flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
+        <div class="text-left">
+          <h3 class="text-base sm:text-lg font-extrabold text-slate-800 dark:text-white">🖨️ การ์ด QR Code หลักฐาน 20 คดี</h3>
+          <p class="text-[11px] text-slate-500 dark:text-slate-300">บันทึกรูป .PNG หรือพิมพ์ A4 เพื่อใช้สแกนเล่นจริง</p>
+        </div>
+        <button onclick="closeModal('modal-qr-cards')" class="w-9 h-9 rounded-2xl bg-slate-200 dark:bg-slate-700 font-bold text-slate-700 dark:text-white">✕</button>
+      </div>
+
+      <div id="qr-cards-list" class="w-full flex-1 overflow-y-auto py-3 space-y-3 pr-1"></div>
+
+      <div class="w-full mt-2 flex items-center gap-2">
+        <button onclick="printAllQRCards()"
+          class="flex-1 py-3 px-4 rounded-3xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs sm:text-sm shadow-soft active:scale-95 transition flex items-center justify-center gap-1.5">
+          <span>🖨️</span>
+          <span>พิมพ์การ์ดทั้งหมด (20 คดี)</span>
+        </button>
+        <button onclick="closeModal('modal-qr-cards')"
+          class="py-3 px-5 rounded-3xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs sm:text-sm shadow-soft active:scale-95 transition">
+          ปิด
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 2: แผนผังภารกิจ 20 ฐาน (INTERACTIVE MAP GRID 1-20) ================= -->
+  <div id="modal-quick-cases" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-lg max-h-[90dvh] glass-card rounded-3xl p-5 shadow-2xl flex flex-col items-center justify-between text-center animate-pop">
+      <div class="w-full flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700 mb-3">
+        <div class="text-left">
+          <h3 class="text-base sm:text-lg font-extrabold text-slate-800 dark:text-white">🗺️ แผนผังภารกิจ 20 ฐานนักสืบ</h3>
+          <p class="text-[11px] text-slate-500 dark:text-slate-300">แตะเลือกสถานที่/หมายเลขคดี (01 - 20) เพื่อเข้าสู่ฉากสืบสวน AR</p>
+        </div>
+        <button onclick="closeModal('modal-quick-cases')" class="w-9 h-9 rounded-2xl bg-slate-200 dark:bg-slate-700 font-bold">✕</button>
+      </div>
+      <div id="quick-cases-list" class="w-full flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 3: แฟ้มวิเคราะห์และตัดสินใจ (ANALYSIS & DECISION) ================= -->
+  <div id="modal-analysis" class="hidden fixed inset-0 z-40 bg-slate-900/65 backdrop-blur-sm flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md glass-card rounded-3xl p-5 shadow-2xl flex flex-col items-center justify-center text-center animate-pop border-4 border-sky-400">
+      <span class="px-3.5 py-1 rounded-full bg-sky-100 dark:bg-sky-900/70 text-sky-800 dark:text-sky-200 text-xs font-extrabold mb-2">
+        🧠 แฟ้มวิเคราะห์ของนักสืบ
+      </span>
+      <h3 id="analysis-question" class="text-sm sm:text-base font-extrabold text-slate-800 dark:text-white leading-snug mb-3">
+        คำถามวิเคราะห์สถานการณ์
+      </h3>
+      <div id="analysis-options" class="w-full flex flex-col gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 4: การ์ดปิดสำนวนคดี (KNOWLEDGE CARD) ================= -->
+  <div id="modal-case-closed" class="hidden fixed inset-0 z-40 bg-slate-900/65 backdrop-blur-sm flex flex-col items-center justify-center p-4">
+    <div id="case-closed-box" class="w-full max-w-md glass-card rounded-3xl p-6 shadow-2xl flex flex-col items-center justify-center text-center animate-pop border-4 border-emerald-400">
+      <div id="closed-badge" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-sm font-extrabold mb-2">
+        <span id="closed-icon">🎖️</span>
+        <span id="closed-status">ปิดสำนวนคดีสำเร็จ!</span>
+      </div>
+
+      <div id="closed-emoji" class="text-5xl my-1">🏗️</div>
+      <h3 id="closed-title" class="text-base sm:text-lg font-extrabold text-slate-800 dark:text-white">
+        ชื่อคดี
+      </h3>
+
+      <div class="my-2 px-3 py-1 rounded-2xl bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-xs font-bold">
+        <span>📌 รูปแบบ/หลักการ: </span>
+        <span id="closed-pillar">หมวดหมู่</span>
+      </div>
+
+      <div class="w-full bg-white/90 dark:bg-slate-800/95 rounded-2xl p-3.5 mb-4 text-left border border-slate-200 dark:border-slate-700">
+        <p id="closed-feedback-header" class="text-xs font-bold text-emerald-700 dark:text-emerald-300 mb-1">📖 สรุปบทเรียนต้านทุจริต:</p>
+        <p id="closed-explanation" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed"></p>
+      </div>
+
+      <div class="w-full flex flex-col gap-2">
+        <button id="closed-action-btn" onclick="handleClosedModalAction()"
+          class="w-full py-3.5 px-6 rounded-3xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-sm sm:text-base shadow-soft active:scale-95 transition">
+          รับตราประทับปิดคดี 🏅
+        </button>
+        <button id="closed-secondary-btn" onclick="handleClosedSecondaryAction()"
+          class="hidden w-full py-2.5 px-5 rounded-3xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs sm:text-sm active:scale-95 transition">
+          กลับหน้าหลัก / สแกน QR คดีอื่น
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 6: ใบประกาศเกียรติคุณยอดนักสืบ (CERTIFICATE) ================= -->
+  <div id="modal-certificate" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md glass-card rounded-3xl p-6 shadow-2xl flex flex-col items-center justify-center text-center animate-pop border-4 border-amber-400">
+      <div class="text-5xl mb-2">🏆🎖️🕵️‍♂️</div>
+      <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-extrabold">CERTIFICATE OF INTEGRITY</span>
+      <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 dark:text-white mt-2">ใบประกาศเกียรติคุณยอดนักสืบ</h2>
+      <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">ขอมอบเกียรติบัตรนี้เพื่อแสดงว่า</p>
+
+      <input id="detective-name-input" type="text" placeholder="พิมพ์ชื่อนักสืบของคุณที่นี่..."
+        class="w-full my-3 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-amber-300 text-center font-extrabold text-base text-slate-800 dark:text-white focus:outline-none" />
+
+      <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed mb-4">
+        ได้ผ่านการสืบสวน วิเคราะห์หลักฐาน และปิดคดีต้านทุจริตครบทั้ง <strong>20 คดี</strong> ด้วยความซื่อสัตย์ โปร่งใส และยึดมั่นในผลประโยชน์ส่วนรวม
+      </p>
+
+      <div class="w-full flex items-center gap-2">
+        <button onclick="downloadCertificatePNG()"
+          class="flex-1 py-3 px-4 rounded-3xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs sm:text-sm shadow-soft active:scale-95 transition">
+          📥 บันทึกเกียรติบัตร (.PNG)
+        </button>
+        <button onclick="closeModal('modal-certificate')"
+          class="py-3 px-5 rounded-3xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs sm:text-sm">
+          ปิด
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= JAVASCRIPT ================= -->
+  <script>
+    /**
+     * 1. คลังคดีต้านทุจริตทั้ง 20 สถานการณ์ (CASE_01 ถึง CASE_20)
+     */
+    const DETECTIVE_CASES = [
+      {
+        code: 'CASE_01',
+        station: 'ฐานที่ 01: โต๊ะบัญชี / กิจกรรมกลุ่ม',
+        emoji: '💰',
+        title: 'ตรวจสอบงบประมาณจำลอง 1,000 บาท',
+        location: '📍 ฐานที่ 01: โต๊ะบัญชี / กิจกรรมกลุ่ม',
+        pillar: 'การคิดวิเคราะห์ ตรวจสอบหลักฐาน และไม่ด่วนสรุป',
+        sceneGradient: 'linear-gradient(135deg, #bae6fd 0%, #fef3c7 100%)',
+        npcAvatar: '🧑‍💼',
+        npcName: 'ผู้ดูแลงบประมาณ',
+        dialogue: 'นักสืบครับ! กิจกรรมของเราได้รับงบประมาณจำลอง 1,000 บาท บันทึกรายจ่ายรวม 880 บาท และเงินคงเหลือ 120 บาท ช่วยสแกน Marker ตรวจสอบข้อมูลประกอบเปรียบเทียบกับเอกสารแต่ละประเภทว่าสอดคล้องกันหรือไม่ และมีจุดใดควรตั้งข้อสงสัยครับ!',
+        clues: [
+          {
+            icon: '🧾',
+            label: 'ใบเสร็จรับเงินย่อย',
+            detail: 'รวบรวมใบเสร็จค่าอุปกรณ์ 3 ใบ (350 + 280 + 200 = 830 บาท) และมีรายการค่าเดินทาง 50 บาทที่เขียนด้วยลายมือแต่ยังไม่ได้แนบตั๋วโดยสาร'
+          },
+          {
+            icon: '📒',
+            label: 'สมุดบันทึกการรับ-จ่าย',
+            detail: 'ลงยอดรับ 1,000 บาท รายจ่ายรวม 880 บาท เงินคงเหลือตามบัญชี 120 บาท ตัวเลขทางคณิตศาสตร์ถูกต้องตามสมการ แต่ต้องเทียบกับเอกสารจริง'
+          },
+          {
+            icon: '💵',
+            label: 'เงินสดคงเหลือจริง',
+            detail: 'ตรวจนับเงินสดในซองงบประมาณพบธนบัตรและเหรียญรวม 120 บาทครบถ้วน ไม่ได้สูญหาย แต่เอกสารประกอบรายจ่าย 50 บาทยังไม่สมบูรณ์'
+          }
+        ],
+        question: 'เมื่อสแกน Marker และพบความผิดปกติของเอกสารประกอบรายจ่าย 50 บาท (จากงบ 1,000 บาท จ่าย 880 บาท เหลือ 120 บาท) นักสืบควรทำอย่างไร?',
+        hintWrong: 'หัวใจสำคัญคือผู้เล่นต้องไม่ด่วนสรุปว่ามีการทุจริตจากความผิดปกติเพียงอย่างเดียว แต่ต้องตรวจสอบข้อมูลและใช้หลักฐานประกอบก่อนตัดสินใจอย่างมีเหตุผลครับ',
+        options: [
+          {
+            text: 'ด่วนสรุปทันทีว่าผู้ดูแลงบประมาณยักยอกเงิน 50 บาท เพราะไม่มีตั๋วโดยสารแนบ',
+            isCorrect: false
+          },
+          {
+            text: 'ไม่ด่วนสรุปจากความผิดปกติเพียงจุดเดียว แต่เปรียบเทียบเอกสารทุกประเภท ตรวจสอบหลักฐานเพิ่มเติม และสอบถามผู้เกี่ยวข้องอย่างมีเหตุผลก่อนตัดสินใจ',
+            isCorrect: true
+          },
+          {
+            text: 'ไม่ต้องตรวจสอบเอกสารใดๆ เพราะเห็นเงินสดคงเหลือในซองครบ 120 บาทแล้ว',
+            isCorrect: false
+          }
+        ],
+        explanation: 'หัวใจของการตรวจสอบคือการคิดวิเคราะห์อย่างมีเหตุผล ผู้เล่นต้องไม่ด่วนสรุปว่ามีการทุจริตจากความผิดปกติเพียงจุดเดียว แต่ต้องนำข้อมูลมาเปรียบเทียบกับเอกสารแต่ละประเภท ตรวจสอบข้อเท็จจริง และใช้หลักฐานประกอบให้รอบด้านก่อนตัดสินใจครับ'
+      },
+      {
+        code: 'CASE_02',
+        station: 'ฐานที่ 02: ห้องการเงิน / โครงการค่าย',
+        emoji: '📅',
+        title: 'ใบเสร็จรับเงินวันที่ไม่ตรงกับวันจัดกิจกรรม',
+        location: '📍 ฐานที่ 02: ห้องการเงิน / โครงการค่าย',
+        pillar: 'ความสอดคล้องของเอกสารและหลักฐานการส่งมอบ',
+        sceneGradient: 'linear-gradient(135deg, #fbcfe8 0%, #bae6fd 100%)',
+        npcAvatar: '👩‍🎓',
+        npcName: 'ฝ่ายการเงินโครงการ',
+        dialogue: 'นักสืบคะ! โครงการค่ายอาสาของเราจัดขึ้นวันที่ 15 แต่พอตรวจแฟ้มบัญชีกลับพบใบเสร็จค่าอุปกรณ์ลงวันที่ 3 แถมยังไม่มีลายเซ็นผู้รับของด้วยค่ะ!',
+        clues: [
+          {
+            icon: '🧾',
+            label: 'ใบเสร็จรับเงิน',
+            detail: 'ลงวันที่ 3 ของเดือน ซึ่งเกิดก่อนวันจัดค่ายถึง 12 วัน และช่องผู้รับมอบสินค้าเว้นว่างไม่มีลายเซ็นกำกับ'
+          },
+          {
+            icon: '🗓️',
+            label: 'กำหนดการค่ายอาสา',
+            detail: 'ระบุวันจัดกิจกรรมและวันเบิกงบประมาณเริ่มต้นในวันที่ 15 ของเดือน ไม่มีการอนุมัติให้จัดซื้อล่วงหน้า'
+          },
+          {
+            icon: '📦',
+            label: 'บัญชีตรวจรับพัสดุ',
+            detail: 'ไม่มีรายการบันทึกว่านำอุปกรณ์ชุดนี้เข้าคลังหรือนำไปใช้งานจริงในวันจัดค่ายอาสา'
+          }
+        ],
+        question: 'ความไม่สอดคล้องของวันที่และลายเซ็นในใบเสร็จบ่งบอกถึงความเสี่ยงด้านใด และควรตรวจสอบอย่างไร?',
+        hintWrong: 'อย่าเพิ่งแก้ไขวันที่ในใบเสร็จเองหรืออนุมัติจ่ายทันที ต้องตรวจสอบย้อนกลับไปยังผู้จัดซื้อและหลักฐานการส่งมอบจริงก่อนครับ',
+        options: [
+          {
+            text: 'อนุมัติจ่ายเงินทันทีเพื่อไม่ให้เสียเวลาในการปิดบัญชีโครงการ',
+            isCorrect: false
+          },
+          {
+            text: 'สอบถามผู้จัดซื้อและตรวจสอบหลักฐานการส่งมอบจริง ว่ามีการซื้อของและใช้งานในกิจกรรมจริงหรือไม่ก่อนอนุมัติ',
+            isCorrect: true
+          },
+          {
+            text: 'ใช้ปากกาแก้ไขวันที่ในใบเสร็จจากวันที่ 3 ให้เป็นวันที่ 15 เพื่อให้เอกสารดูตรงกัน',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การตรวจสอบความสอดคล้องของวันเวลาและลายเซ็นผู้รับของช่วยป้องกันการนำบิลเก่าหรือบิลจากกิจกรรมอื่นมาเบิกซ้ำ การสอบถามข้อเท็จจริงและตรวจหลักฐานส่งมอบจริงคือขั้นตอนที่โปร่งใสและถูกต้องครับ'
+      },
+      {
+        code: 'CASE_03',
+        station: 'ฐานที่ 03: ห้องพัสดุ / ฝ่ายจัดซื้อ',
+        emoji: '🏷️',
+        title: 'ราคาสินค้าในใบเสนอราคาสูงกว่าราคาท้องตลาด',
+        location: '📍 ฐานที่ 03: ห้องพัสดุ / ฝ่ายจัดซื้อ',
+        pillar: 'การเปรียบเทียบราคากลางและความคุ้มค่า',
+        sceneGradient: 'linear-gradient(135deg, #a7f3d0 0%, #fde68a 100%)',
+        npcAvatar: '🧑‍💼',
+        npcName: 'กรรมการตรวจรับ',
+        dialogue: 'นักสืบครับ! ฝ่ายจัดซื้อเสนอราคากระดาษและปากกาสำหรับกิจกรรมชมรมสูงกว่าร้านค้าทั่วไปเกือบเท่าตัว โดยอ้างว่าเป็น "รุ่นพิเศษ" แบบนี้เราจะตรวจสอบอย่างไรดีครับ?',
+        clues: [
+          {
+            icon: '📑',
+            label: 'ใบเสนอราคา',
+            detail: 'เสนอราคาชุดเครื่องเขียนสูงกว่าราคาขายปลีกทั่วไปถึง 90% โดยไม่ได้ระบุคุณสมบัติพิเศษที่ชัดเจน'
+          },
+          {
+            icon: '🏪',
+            label: 'ราคาอ้างอิงหลายร้านค้า',
+            detail: 'จากการสืบราคาจากร้านค้าเครื่องเขียนมาตรฐาน 3 แห่ง พบว่าสินค้าชนิดเดียวกันมีราคาถูกกว่าเกือบครึ่ง'
+          },
+          {
+            icon: '🖊️',
+            label: 'ตัวอย่างสินค้าจริง',
+            detail: 'ตรวจสอบรหัสรุ่นบนกล่องสินค้าพบว่าเป็นรุ่นมาตรฐานทั่วไป ไม่ใช่รุ่นพิเศษตามที่กล่าวอ้าง'
+          }
+        ],
+        question: 'จะพิสูจน์และแก้ไขปัญหาอย่างไรเมื่อพบใบเสนอราคาที่สูงกว่าราคาท้องตลาดมาก?',
+        hintWrong: 'ราคาที่แพงที่สุดไม่ได้แปลว่าคุ้มค่าที่สุด การเปรียบเทียบสเปกและราคาจากหลายแหล่งจะช่วยให้ตัดสินใจบนฐานข้อมูลจริงครับ',
+        options: [
+          {
+            text: 'เปรียบเทียบสเปกและราคาจากหลายแหล่ง พร้อมตรวจสอบว่าจำเป็นต้องใช้รุ่นพิเศษจริงหรือไม่ก่อนจัดซื้อ',
+            isCorrect: true
+          },
+          {
+            text: 'เลือกร้านที่เสนอราคาสูงสุดเพราะน่าจะดูน่าเชื่อถือและมีคุณภาพดีที่สุด',
+            isCorrect: false
+          },
+          {
+            text: 'ยอมรับราคาไปก่อนเพราะเป็นงบประมาณส่วนรวม ไม่ใช่เงินส่วนตัวของเรา',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การสืบราคากลางและเปรียบเทียบคุณสมบัติสินค้าจากหลายแหล่งอย่างเปิดเผย ช่วยป้องกันการตั้งราคาสูงเกินจริง (Over-pricing) และทำให้การใช้จ่ายงบประมาณเกิดความคุ้มค่าสูงสุดครับ'
+      },
+      {
+        code: 'CASE_04',
+        station: 'ฐานที่ 04: ห้องประชุม / งานอบรม',
+        emoji: '✍️',
+        title: 'รายชื่อผู้เข้าร่วมอบรมซ้ำซ้อนในใบเซ็นชื่อ',
+        location: '📍 ฐานที่ 04: ห้องประชุม / งานอบรม',
+        pillar: 'การตรวจสอบหลักฐานเชิงประจักษ์และพยานแวดล้อม',
+        sceneGradient: 'linear-gradient(135deg, #c7d2fe 0%, #fbcfe8 100%)',
+        npcAvatar: '👩‍🏫',
+        npcName: 'เจ้าหน้าที่ลงทะเบียน',
+        dialogue: 'นักสืบคะ! งบค่าอาหารว่างเบิกตามรายชื่อผู้เข้าร่วม 50 คน แต่เมื่อสแกน Marker ดูภาพถ่ายบรรยากาศในห้องกลับมีคนนั่งอยู่ราว 30 คน แถมลายมือเซ็นชื่อหลายบรรทัดยังเหมือนกันมากเลยค่ะ!',
+        clues: [
+          {
+            icon: '📋',
+            label: 'ใบลงทะเบียนเข้าร่วมงาน',
+            detail: 'มีรายชื่อครบ 50 คน แต่ลำดับที่ 31-50 มีรูปแบบลายมือการเซ็นชื่อคล้ายคลึงกันผิดปกติ'
+          },
+          {
+            icon: '📸',
+            label: 'ภาพถ่ายบรรยากาศงาน',
+            detail: 'ภาพถ่ายช่วงพักเบรกและช่วงบรรยายแสดงให้เห็นผู้เข้าร่วมนั่งอยู่จริงประมาณ 30 คนเท่านั้น'
+          },
+          {
+            icon: '🧁',
+            label: 'ใบเสร็จค่าอาหารว่าง',
+            detail: 'ร้านค้าออกบิลค่าอาหารว่าง 50 ชุด แต่ผู้จัดส่งยืนยันว่าส่งกล่องอาหารว่างมาเพียง 30 ชุดตามจำนวนคนจริง'
+          }
+        ],
+        question: 'ข้อพิรุธระหว่างใบเซ็นชื่อกับภาพถ่ายบรรยากาศ ชี้ให้เห็นจุดใดที่ต้องตรวจสอบก่อนสรุปผล?',
+        hintWrong: 'ควรตรวจสอบจำนวนอาหารที่สั่งจริงและสอบถามผู้จัดงาน เพื่อแยกแยะระหว่างการเซ็นชื่อแทนกันกับการทำรายชื่อเท็จเพื่อเบิกงบเกินครับ',
+        options: [
+          {
+            text: 'ตัดงบประมาณทั้งหมดทิ้งทันทีโดยไม่ต้องสอบถามข้อเท็จจริงจากผู้จัดงาน',
+            isCorrect: false
+          },
+          {
+            text: 'ตรวจสอบจำนวนอาหารที่ส่งมอบจริงและสอบถามพยานผู้จัดงาน เพื่อแยกแยะระหว่างการลงชื่อแทนกันกับรายชื่อเท็จ',
+            isCorrect: true
+          },
+          {
+            text: 'ถือว่าตัวเลข 30 กับ 50 ใกล้เคียงกัน ใช้เบิกจ่ายแทนกันได้ไม่มีปัญหา',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การเทียบหลักฐานหลายมิติ (ใบเซ็นชื่อ + ภาพถ่าย + ใบส่งของร้านค้า) ทำให้เห็นข้อเท็จจริงรอบด้าน ช่วยแยกแยะความคลาดเคลื่อนออกจากการสร้างรายชื่อเท็จเพื่อเบิกเงินเกินจำนวนจริงครับ'
+      },
+      {
+        code: 'CASE_05',
+        station: 'ฐานที่ 05: ห้องเรียน / อุปกรณ์ส่วนกลาง',
+        emoji: '📷',
+        title: 'การใช้อุปกรณ์ส่วนกลางเพื่อประโยชน์ส่วนตัว',
+        location: '📍 ฐานที่ 05: ห้องเรียน / อุปกรณ์ส่วนกลาง',
+        pillar: 'การแยกแยะผลประโยชน์ส่วนตนและผลประโยชน์ส่วนรวม',
+        sceneGradient: 'linear-gradient(135deg, #fde68a 0%, #a7f3d0 100%)',
+        npcAvatar: '🧑‍🔧',
+        npcName: 'ผู้ดูแลห้องอุปกรณ์',
+        dialogue: 'นักสืบครับ! กล้องถ่ายรูปและลำโพงของส่วนรวมถูกนำออกไปใช้ในงานปาร์ตี้ส่วนตัวช่วงวันหยุด โดยไม่ได้ลงบันทึกยืม แถมเอามาคืนตอนเช้าพร้อมแบตเตอรี่หมดเกลี้ยงจนงานส่วนรวมเกือบเริ่มไม่ทัน!',
+        clues: [
+          {
+            icon: '📒',
+            label: 'สมุดลงทะเบียนยืม-คืน',
+            detail: 'ไม่มีการลงชื่อขออนุญาตยืมอุปกรณ์ในช่วงวันหยุดสุดสัปดาห์แต่อย่างใด'
+          },
+          {
+            icon: '🔋',
+            label: 'สภาพอุปกรณ์ที่ส่งคืน',
+            detail: 'แบตเตอรี่กล้องหมดสนิท และเมมโมรีการ์ดยังมีภาพถ่ายงานเลี้ยงส่วนตัวค้างอยู่'
+          },
+          {
+            icon: '🗣️',
+            label: 'คำให้การพยาน',
+            detail: 'พยานเห็นสมาชิกคนหนึ่งหยิบกระเป๋ากล้องและลำโพงขึ้นรถส่วนตัวออกไปหลังเลิกกิจกรรมวันศุกร์'
+          }
+        ],
+        question: 'พฤติกรรมนี้ต่างจากการยืมเพื่อส่วนรวมอย่างไร และควรวางกติกาใดเพื่อป้องกัน?',
+        hintWrong: 'ทรัพย์สินส่วนรวมมีไว้เพื่อภารกิจส่วนรวมเท่านั้น การนำไปใช้ส่วนตัวโดยพลการคือการเบียดบังผลประโยชน์ส่วนรวมครับ',
+        options: [
+          {
+            text: 'แยกแยะประโยชน์ส่วนตนกับส่วนรวมให้ชัดเจน บันทึกการยืม-คืนให้โปร่งใส และกำหนดกติกาดูแลรักษาร่วมกัน',
+            isCorrect: true
+          },
+          {
+            text: 'แอบเก็บซ่อนอุปกรณ์ไว้ใช้เฉพาะกลุ่มตัวเองจะได้ไม่พังเสียหาย',
+            isCorrect: false
+          },
+          {
+            text: 'ไม่ต้องมีสมุดบันทึกการยืม-คืน เพราะทุกคนรู้จักกันดีอยู่แล้ว',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การแยกแยะผลประโยชน์ส่วนตนและผลประโยชน์ส่วนรวมคือรากฐานสำคัญของการต้านทุจริต อุปกรณ์ส่วนรวมต้องใช้เพื่อประโยชน์ส่วนรวมและมีระบบบันทึกยืม-คืนที่ตรวจสอบได้เสมอครับ'
+      },
+      {
+        code: 'CASE_06',
+        station: 'ฐานที่ 06: สำนักงานโครงการ / จัดจ้าง',
+        emoji: '👕',
+        title: 'เลือกผู้จัดทำเสื้อที่เป็นคนคุ้นเคยโดยไม่เทียบข้อเสนอ',
+        location: '📍 ฐานที่ 06: สำนักงานโครงการ / จัดจ้าง',
+        pillar: 'ความโปร่งใสและการป้องกันผลประโยชน์ทับซ้อน',
+        sceneGradient: 'linear-gradient(135deg, #fecdd3 0%, #fde68a 100%)',
+        npcAvatar: '🧑‍💼',
+        npcName: 'สมาชิกคณะกรรมการ',
+        dialogue: 'นักสืบครับ! หัวหน้าโครงการเลือกเพื่อนสนิทเป็นผู้จัดทำเสื้อกิจกรรมโดยไม่เปิดรับข้อเสนอเปรียบเทียบจากร้านอื่นเลย โดยอ้างว่า "ไว้ใจได้ ทำงานเร็ว" แบบนี้โปร่งใสหรือเปล่าครับ?',
+        clues: [
+          {
+            icon: '📄',
+            label: 'รายละเอียดราคาที่เสนอ',
+            detail: 'ร้านของเพื่อนสนิทเสนอราคาสูงกว่าราคาตลาดและไม่มีการแจกแจงรายละเอียดเนื้อผ้า'
+          },
+          {
+            icon: '📊',
+            label: 'ข้อเสนอจากร้านอื่น',
+            detail: 'มีร้านค้าอื่นที่พร้อมเสนอราคาถูกกว่าและมีตัวอย่างผลงานชัดเจน แต่ไม่ได้รับโอกาสยื่นเสนอราคา'
+          },
+          {
+            icon: '🤝',
+            label: 'ความสัมพันธ์ส่วนตัว',
+            detail: 'ไม่มีการเปิดเผยความสัมพันธ์ส่วนตัวระหว่างผู้ตัดสินใจกับเจ้าของร้านให้คณะกรรมการทราบ'
+          }
+        ],
+        question: 'การ "ไว้ใจคนคุ้นเคย" เพียงอย่างเดียวในการจัดซื้อจัดจ้าง อาจเกิดผลเสียอย่างไรต่อความโปร่งใส?',
+        hintWrong: 'ความไว้ใจส่วนตัวไม่สามารถใช้แทนเกณฑ์มาตรฐานที่ตรวจสอบได้ การเปิดโอกาสให้เปรียบเทียบอย่างเป็นธรรมช่วยป้องกันผลประโยชน์ทับซ้อนครับ',
+        options: [
+          {
+            text: 'ให้เพื่อนทำเสมอเพราะสนิทกันมานาน ทำให้ประสานงานได้ง่ายกว่าคนนอก',
+            isCorrect: false
+          },
+          {
+            text: 'อาจเกิดผลประโยชน์ทับซ้อนและได้ของไม่คุ้มค่า ควรเปิดเผยเกณฑ์คัดเลือกและเปรียบเทียบคุณภาพ-ราคาอย่างเป็นธรรม',
+            isCorrect: true
+          },
+          {
+            text: 'ปิดข้อมูลราคาไว้ไม่ให้สมาชิกคนอื่นรู้ เพื่อป้องกันการวิพากษ์วิจารณ์',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การเลือกผู้รับจ้างจากความสนิทสนมโดยไม่เปิดโอกาสให้เปรียบเทียบข้อเสนออย่างโปร่งใส เสี่ยงต่อการเกิดผลประโยชน์ทับซ้อน (Conflict of Interest) การใช้เกณฑ์มาตรฐานที่เปิดเผยจะสร้างความเป็นธรรมแก่ทุกฝ่ายครับ'
+      },
+      {
+        code: 'CASE_07',
+        station: 'ฐานที่ 07: บอร์ดประชาสัมพันธ์ / หน้างาน',
+        emoji: '📢',
+        title: 'รายงานระบุ "เสร็จสมบูรณ์ 100%" แต่ยังไม่เริ่มใช้งาน',
+        location: '📍 ฐานที่ 07: บอร์ดประชาสัมพันธ์ / หน้างาน',
+        pillar: 'การตรวจสอบข้อเท็จจริงภาคสนามเทียบกับเอกสาร',
+        sceneGradient: 'linear-gradient(135deg, #bae6fd 0%, #c7d2fe 100%)',
+        npcAvatar: '👷‍♂️',
+        npcName: 'ผู้ดูแลอาคารสถานที่',
+        dialogue: 'นักสืบครับ! เอกสารรายงานความคืบหน้าระบุว่าซ่อมแซมบอร์ดประชาสัมพันธ์และระบบเสียงเสร็จสมบูรณ์ 100% แล้ว แต่พอเราสแกน Marker ดูพื้นที่จริงกลับยังไม่มีการติดตั้งเลยครับ!',
+        clues: [
+          {
+            icon: '📑',
+            label: 'รายงานความคืบหน้า',
+            detail: 'ระบุข้อความว่า "ดำเนินการติดตั้งและทดสอบระบบเสียงเสร็จสิ้น 100%" พร้อมขออนุมัติปิดโครงการ'
+          },
+          {
+            icon: '📸',
+            label: 'ภาพถ่ายหน้างานปัจจุบัน',
+            detail: 'พื้นที่ติดตั้งยังว่างเปล่า สายลำโพงยังม้วนเก็บอยู่ในกล่อง และบอร์ดยังไม่ได้ซ่อมแซม'
+          },
+          {
+            icon: '✍️',
+            label: 'ใบส่งมอบงาน',
+            detail: 'มีผู้ลงนามรับรองในกระดาษโดยไม่ได้ลงพื้นที่มาตรวจดูสภาพหน้างานจริง'
+          }
+        ],
+        question: 'เมื่อข้อมูลในเอกสารรายงานขัดแย้งกับข้อเท็จจริงภาคสนาม นักสืบควรดำเนินการอย่างไร?',
+        hintWrong: 'ห้ามเซ็นรับรองตามเอกสารเพียงอย่างเดียว ต้องยึดข้อเท็จจริงจากการลงพื้นที่ตรวจสอบหน้างานจริงเป็นหลักครับ',
+        options: [
+          {
+            text: 'เซ็นรับรองตามเอกสารเพราะเขียนรายละเอียดไว้ครบถ้วนแล้ว',
+            isCorrect: false
+          },
+          {
+            text: 'ตรวจสอบข้อเท็จจริงกับผู้รับผิดชอบและลงตรวจหน้างานจริงให้ครบถ้วนก่อนรับรองความถูกต้องของรายงาน',
+            isCorrect: true
+          },
+          {
+            text: 'ลบภาพถ่ายหน้างานปัจจุบันออกเพื่อให้รายงานดูเรียบร้อย',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การตรวจรับงานหรือรับรองโครงการต้องยึดข้อเท็จจริงภาคสนามควบคู่กับเอกสารเสมอ การเซ็นรับรองทั้งที่งานยังไม่เสร็จถือเป็นการรายงานเท็จและสร้างความเสียหายต่อส่วนรวมครับ'
+      },
+      {
+        code: 'CASE_08',
+        station: 'ฐานที่ 08: โต๊ะเหรัญญิก / เงินทอน',
+        emoji: '🪙',
+        title: 'เงินทอนจากการซื้อของส่วนรวมที่ยังไม่แจ้งยอดคืน',
+        location: '📍 ฐานที่ 08: โต๊ะเหรัญญิก / เงินทอน',
+        pillar: 'ความซื่อสัตย์สุจริตและระบบตรวจสอบเงินทอน',
+        sceneGradient: 'linear-gradient(135deg, #fef3c7 0%, #fbcfe8 100%)',
+        npcAvatar: '👩‍💼',
+        npcName: 'เหรัญญิกกลุ่ม',
+        dialogue: 'นักสืบคะ! สมาชิกคนหนึ่งเบิกเงินไปซื้อของให้ส่วนรวมและได้เงินทอนกลับมา แต่เก็บเงินทอนไว้ในกระเป๋าตัวเองหลายวันโดยไม่แจ้งยอด เราควรจัดการเรื่องนี้อย่างไรดีคะ?',
+        clues: [
+          {
+            icon: '🧾',
+            label: 'บิลค่าสินค้า',
+            detail: 'เบิกเงินไป 500 บาท ซื้อสินค้าตามบิล 420 บาท มียอดเงินทอนส่วนต่าง 80 บาท'
+          },
+          {
+            icon: '📅',
+            label: 'บันทึกการส่งคืนเงิน',
+            detail: 'ผ่านไป 4 วันแล้วยังไม่มีการนำเงินทอน 80 บาทมาส่งคืนหรือแจ้งยอดให้เหรัญญิกทราบ'
+          },
+          {
+            icon: '💬',
+            label: 'คำชี้แจงเบื้องต้น',
+            detail: 'สมาชิกแจ้งว่าลืมหยิบเงินทอนออกจากกระเป๋าอีกใบและพร้อมนำมาคืนพร้อมบิลทันที'
+          }
+        ],
+        question: 'ก่อนตัดสินใจว่าเป็นการทุจริตหรือไม่ ต้องตรวจสอบประเด็นใดและวางแนวทางแก้ไขอย่างไร?',
+        hintWrong: 'ตรวจสอบยอดเงินตามบิล รับฟังคำชี้แจงอย่างเป็นธรรม และวางกติกาการส่งคืนเงินทอนและหลักฐานให้ชัดเจนครับ',
+        options: [
+          {
+            text: 'ตรวจสอบยอดเงินตามบิลและรับฟังคำชี้แจงอย่างเป็นธรรม พร้อมกำหนดระเบียบให้ส่งมอบเงินทอนและหลักฐานตามเวลาที่กำหนด',
+            isCorrect: true
+          },
+          {
+            text: 'ปล่อยผ่านไปเลยไม่ต้องทวงถามเพราะเงินทอนเหลือแค่ 80 บาท',
+            isCorrect: false
+          },
+          {
+            text: 'ประณามว่าทุจริตทันทีโดยไม่ตรวจสอบบิลและไม่ฟังเหตุผลใดๆ',
+            isCorrect: false
+          }
+        ],
+        explanation: 'เงินส่วนรวมแม้เพียงบาทเดียวก็ต้องตรวจสอบได้ การตรวจสอบยอดเงินตามหลักฐาน รับฟังคำชี้แจงอย่างเป็นธรรม และวางระบบกำหนดเวลาคืนเงินทอนที่ชัดเจน ช่วยปลูกฝังวินัยทางการเงินและความโปร่งใสครับ'
+      },
+      {
+        code: 'CASE_09',
+        station: 'ฐานที่ 09: ห้องประชาสัมพันธ์ / ข่าวสาร',
+        emoji: '📣',
+        title: 'การแบ่งปันข้อมูลข่าวสารและสิทธิ์อย่างไม่เท่าเทียม',
+        location: '📍 ฐานที่ 09: ห้องประชาสัมพันธ์ / ข่าวสาร',
+        pillar: 'ความเสมอภาคและการเข้าถึงข้อมูลอย่างโปร่งใส',
+        sceneGradient: 'linear-gradient(135deg, #d1fae5 0%, #bae6fd 100%)',
+        npcAvatar: '🧑‍🎓',
+        npcName: 'ตัวแทนสมาชิก',
+        dialogue: 'นักสืบครับ! มีโครงการฝึกอบรมฟรีที่เปิดรับจำนวนจำกัด แต่ข่าวประกาศถูกส่งเฉพาะในแชทกลุ่มเพื่อนสนิท ทำให้สมาชิกคนอื่นรู้ข่าวช้าและสมัครไม่ทัน แบบนี้เป็นธรรมไหมครับ?',
+        clues: [
+          {
+            icon: '📱',
+            label: 'ช่องทางและเวลาประกาศ',
+            detail: 'ส่งลิงก์รับสมัครในกลุ่มแชทส่วนตัวตั้งแต่เช้า แต่เพิ่งนำมาติดบอร์ดส่วนกลางตอนที่รายชื่อเต็มแล้ว'
+          },
+          {
+            icon: '📝',
+            label: 'รายชื่อผู้สมัคร',
+            detail: 'ผู้ได้รับสิทธิ์ทั้งหมดเป็นกลุ่มเพื่อนสนิทของผู้ประสานงานโครงการ'
+          },
+          {
+            icon: '⚖️',
+            label: 'เงื่อนไขการคัดเลือก',
+            detail: 'ไม่มีการประกาศเกณฑ์การคัดเลือกให้สมาชิกทุกคนทราบล่วงหน้าอย่างเปิดเผย'
+          }
+        ],
+        question: 'การจำกัดข้อมูลข่าวสารเฉพาะกลุ่มส่งผลต่อความเป็นธรรมอย่างไร และควรแก้ไขอย่างไร?',
+        hintWrong: 'ข้อมูลและโอกาสที่เป็นของส่วนรวมต้องเผยแพร่อย่างทั่วถึงพร้อมกัน ภายใต้เกณฑ์ที่โปร่งใสและตรวจสอบได้ครับ',
+        options: [
+          {
+            text: 'เก็บข้อมูลไว้เฉพาะกลุ่มเดิมเพื่อรักษาสิทธิ์ให้คนใกล้ชิดก่อน',
+            isCorrect: false
+          },
+          {
+            text: 'เผยแพร่ข้อมูลให้ทั่วถึงทุกคนพร้อมกันในช่องทางส่วนกลาง และใช้เกณฑ์การคัดเลือกที่ชัดเจนตรวจสอบได้',
+            isCorrect: true
+          },
+          {
+            text: 'เปลี่ยนรายชื่อผู้เข้าร่วมใหม่ทั้งหมดโดยไม่ต้องชี้แจงเหตุผลให้ใครทราบ',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การเข้าถึงข้อมูลข่าวสารอย่างเท่าเทียมเป็นหัวใจของความโปร่งใส การปิดกั้นข้อมูลเพื่อเอื้อประโยชน์ให้พวกพ้องเป็นการเลือกปฏิบัติที่ไม่เป็นธรรม การประกาศผ่านช่องทางส่วนกลางพร้อมเกณฑ์ที่ชัดเจนจะสร้างความเป็นธรรมแก่ทุกคนครับ'
+      },
+      {
+        code: 'CASE_10',
+        station: 'ฐานที่ 10: ศูนย์รวมหลักฐาน / โครงการรวม',
+        emoji: '🧩',
+        title: 'พบความผิดปกติเล็กๆ น้อยๆ หลายจุดในโครงการเดียวกัน',
+        location: '📍 ฐานที่ 10: ศูนย์รวมหลักฐาน / โครงการรวม',
+        pillar: 'การเชื่อมโยงหลักฐานอย่างเป็นระบบและการป้องกันเชิงโครงสร้าง',
+        sceneGradient: 'linear-gradient(135deg, #ddd6fe 0%, #fef3c7 100%)',
+        npcAvatar: '🕵️‍♂️',
+        npcName: 'หัวหน้าชุดสืบสวน',
+        dialogue: 'นักสืบ! ในโครงการนี้ เราสแกน Marker แล้วพบทั้งยอดเงินคลาดเคลื่อนเล็กน้อย เอกสารส่งล่าช้า และจำนวนของไม่ครบตามรายการ เราจะวิเคราะห์และแก้ไขปัญหานี้อย่างไรให้ยั่งยืนที่สุด?',
+        clues: [
+          {
+            icon: '📊',
+            label: 'ชุดเอกสารโครงการทั้งหมด',
+            detail: 'พบความคลาดเคลื่อนของตัวเลขย่อยหลายจุดเมื่อนำใบเสร็จมาเทียบกับงบประมาณตั้งต้น'
+          },
+          {
+            icon: '📦',
+            label: 'บันทึกการตรวจรับพัสดุ',
+            detail: 'จำนวนสิ่งของที่ส่งมอบขาดหายไปบางรายการ และไม่มีบันทึกชี้แจงสาเหตุ'
+          },
+          {
+            icon: '⏱️',
+            label: 'หลักฐานการเบิกจ่ายย่อย',
+            detail: 'เอกสารสรุปยอดส่งล่าช้ากว่ากำหนดหลายสัปดาห์ ทำให้ตรวจสอบย้อนหลังได้ยาก'
+          }
+        ],
+        question: 'เมื่อพบความผิดปกติหลายจุดเชื่อมโยงกันในโครงการเดียว แนวทางการวิเคราะห์และแก้ไขปัญหาที่เหมาะสมที่สุดคือข้อใด?',
+        hintWrong: 'ต้องมองภาพรวมอย่างเป็นระบบ เชื่อมโยงหลักฐานทุกชิ้น หาสาเหตุที่แท้จริง และวางมาตรการป้องกันไม่ให้เกิดขึ้นซ้ำครับ',
+        options: [
+          {
+            text: 'เชื่อมโยงหลักฐานทุกชิ้นอย่างเป็นระบบ ตรวจสอบหาสาเหตุที่แท้จริง และเสนอแนวทางแก้ไขพร้อมป้องกันไม่ให้เกิดซ้ำ',
+            isCorrect: true
+          },
+          {
+            text: 'เลือกตรวจสอบเฉพาะจุดที่สบายใจที่สุดแล้วมองข้ามจุดผิดปกติอื่นๆ',
+            isCorrect: false
+          },
+          {
+            text: 'ยกเลิกเอกสารทั้งหมดทิ้งไปโดยไม่ต้องบันทึกสาเหตุหรือถอดบทเรียน',
+            isCorrect: false
+          }
+        ],
+        explanation: 'ความผิดปกติเล็กๆ น้อยๆ หลายจุดที่เกิดซ้ำอาจสะท้อนถึงช่องโหว่ของระบบการทำงานหรือการทุจริตแอบแฝง การเชื่อมโยงหลักฐานทุกชิ้นอย่างเป็นระบบ หาสาเหตุที่แท้จริง และวางมาตรการป้องกันคือสุดยอดทักษะของนักสืบต้านทุจริตครับ'
+      },
+      {
+        code: 'CASE_11',
+        station: 'ฐานที่ 11: โรงอาหาร / อาหารกลางวัน',
+        emoji: '🍛',
+        title: 'ตรวจสอบคุณภาพและปริมาณอาหารกลางวัน',
+        location: '📍 ฐานที่ 11: โรงอาหาร / อาหารกลางวัน',
+        pillar: 'การตรวจสอบคุณภาพบริการและงบประมาณโภชนาการ',
+        sceneGradient: 'linear-gradient(135deg, #fef3c7 0%, #fed7aa 100%)',
+        npcAvatar: '👩‍🍳',
+        npcName: 'ตัวแทนนักเรียน',
+        dialogue: 'นักสืบคะ! วันนี้รายการอาหารกลางวันบนบอร์ดเขียนว่าแกงจืดเต้าหู้หมูสับและผลไม้ แต่ในถาดอาหารจริงแทบไม่มีเนื้อสัตว์เลย และไม่มีผลไม้ตามเมนูด้วยค่ะ!',
+        clues: [
+          {
+            icon: '📋',
+            label: 'ตารางเมนูอาหารกลางวัน',
+            detail: 'ระบุรายการอาหารและสัดส่วนสารอาหารครบ 5 หมู่พร้อมผลไม้ตามงบประมาณรายหัวที่ได้รับ'
+          },
+          {
+            icon: '🧾',
+            label: 'ใบสั่งซื้อวัตถุดิบ',
+            detail: 'ยอดสั่งซื้อเนื้อสัตว์และผลไม้น้อยกว่าจำนวนที่ระบุในแผนจัดซื้ออาหารกลางวันประจำสัปดาห์'
+          },
+          {
+            icon: '📸',
+            label: 'ภาพถ่ายถาดอาหารจริง',
+            detail: 'ถาดอาหารที่จัดเสิร์ฟจริงมีปริมาณกับข้าวน้อยกว่าเกณฑ์มาตรฐานและขาดรายการผลไม้'
+          }
+        ],
+        question: 'ก่อนสรุปผลเรื่องคุณภาพอาหารกลางวัน นักสืบควรดำเนินการอย่างไร?',
+        hintWrong: 'ควรเปรียบเทียบรายการในเมนู ใบสั่งซื้อวัตถุดิบ และสภาพอาหารจริง พร้อมสอบถามผู้รับผิดชอบอย่างมีเหตุผลครับ',
+        options: [
+          {
+            text: 'ดูเฉพาะเมนูที่เขียนไว้บนกระดานโดยไม่ต้องตรวจสอบวัตถุดิบหรือถาดอาหารจริง',
+            isCorrect: false
+          },
+          {
+            text: 'เปรียบเทียบรายการในเมนู ใบสั่งซื้อวัตถุดิบ และสภาพอาหารจริง พร้อมสอบถามผู้รับผิดชอบและเสนอปรับปรุงตามเกณฑ์',
+            isCorrect: true
+          },
+          {
+            text: 'โวยวายทันทีโดยไม่เก็บหลักฐานภาพถ่ายหรือข้อมูลเปรียบเทียบ',
+            isCorrect: false
+          }
+        ],
+        explanation: 'งบประมาณอาหารกลางวันเป็นสิทธิพื้นฐานของผู้เรียน การตรวจสอบเปรียบเทียบระหว่างแผนเมนู ใบจัดซื้อ และอาหารที่เสิร์ฟจริงด้วยหลักฐานชัดเจน ช่วยให้เกิดการปรับปรุงอย่างโปร่งใสและเป็นธรรมครับ'
+      },
+      {
+        code: 'CASE_12',
+        station: 'ฐานที่ 12: สนามเด็กเล่น / เครื่องเล่น',
+        emoji: '🛝',
+        title: 'ตรวจสอบการบำรุงรักษาเครื่องเล่นสนาม',
+        location: '📍 ฐานที่ 12: สนามเด็กเล่น / เครื่องเล่น',
+        pillar: 'ความปลอดภัยสาธารณะและการตรวจรับงานซ่อมบำรุง',
+        sceneGradient: 'linear-gradient(135deg, #bae6fd 0%, #a7f3d0 100%)',
+        npcAvatar: '👷',
+        npcName: 'เจ้าหน้าที่ดูแลสนาม',
+        dialogue: 'นักสืบครับ! เอกสารเบิกงบซ่อมบำรุงสนามเด็กเล่นระบุว่าทาสีกันสนิมและขันน็อตยึดโครงสร้างใหม่ทั้งหมดแล้ว แต่พอมาดูของจริงสีลอกและชิงช้ายังโยกเยกอยู่เลยครับ!',
+        clues: [
+          {
+            icon: '📑',
+            label: 'บันทึกการซ่อมบำรุง',
+            detail: 'ระบุว่าดำเนินการซ่อมแซมและทาสีเครื่องเล่นทุกจุดเสร็จเรียบร้อยแล้วเมื่อสัปดาห์ก่อน'
+          },
+          {
+            icon: '🔩',
+            label: 'สภาพเครื่องเล่นจริง',
+            detail: 'น็อตยึดฐานชิงช้าหลวม มีสนิมขึ้นตามข้อต่อ และไม่มีร่องรอยการทาสีใหม่'
+          },
+          {
+            icon: '🧾',
+            label: 'ใบเบิกค่าสีและอะไหล่',
+            detail: 'มีการเบิกจ่ายค่าสีและน็อตสกรูเต็มจำนวน แต่ไม่พบวัสดุคงเหลือหรือหลักฐานการใช้งานหน้างาน'
+          }
+        ],
+        question: 'เมื่อพบว่าเครื่องเล่นสนามไม่ปลอดภัยและไม่ตรงกับบันทึกการซ่อมบำรุง ควรทำอย่างไร?',
+        hintWrong: 'ความปลอดภัยของผู้ใช้งานต้องมาก่อน ต้องกั้นพื้นที่เสี่ยง แจ้งผู้รับผิดชอบตรวจสอบงานซ่อมจริง และแก้ไขให้ได้มาตรฐานครับ',
+        options: [
+          {
+            text: 'ติดป้ายเตือนงดใช้งานจุดที่ชำรุดชั่วคราว รายงานหลักฐานให้ผู้รับผิดชอบตรวจสอบ และเร่งซ่อมบำรุงให้ได้มาตรฐานจริง',
+            isCorrect: true
+          },
+          {
+            text: 'ปล่อยให้เด็กๆ เล่นต่อไปเพราะในเอกสารเขียนว่าซ่อมเสร็จแล้ว',
+            isCorrect: false
+          },
+          {
+            text: 'ฉีกบันทึกการซ่อมบำรุงทิ้งแล้วไม่ต้องแจ้งใคร',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การทุจริตหรือละเลยในงานซ่อมบำรุงส่งผลกระทบโดยตรงต่อความปลอดภัยในชีวิตและทรัพย์สิน การตรวจสอบสภาพจริงควบคู่กับใบเบิกจ่ายช่วยป้องกันอันตรายและรักษาผลประโยชน์ส่วนรวมครับ'
+      },
+      {
+        code: 'CASE_13',
+        station: 'ฐานที่ 13: ห้องสมุด / หนังสือและสื่อ',
+        emoji: '📚',
+        title: 'ตรวจสอบทะเบียนหนังสือและครุภัณฑ์ห้องสมุด',
+        location: '📍 ฐานที่ 13: ห้องสมุด / หนังสือและสื่อ',
+        pillar: 'การควบคุมทะเบียนครุภัณฑ์และการตรวจนับพัสดุประจำปี',
+        sceneGradient: 'linear-gradient(135deg, #fde68a 0%, #ddd6fe 100%)',
+        npcAvatar: '👩‍🏫',
+        npcName: 'บรรณารักษ์ห้องสมุด',
+        dialogue: 'นักสืบคะ! บัญชีจัดซื้อลงรายการหนังสือสารานุกรมชุดใหม่ไว้ 20 เล่ม แต่พอเราตรวจนับบนชั้นและเช็กในระบบยืม-คืน กลับพบหนังสืออยู่จริงแค่ 12 เล่มเองค่ะ!',
+        clues: [
+          {
+            icon: '📒',
+            label: 'ทะเบียนครุภัณฑ์หนังสือ',
+            detail: 'ลงทะเบียนรับเข้าหนังสือสารานุกรมชุดใหม่จำนวน 20 เล่มครบถ้วนตามใบส่งของ'
+          },
+          {
+            icon: '🔍',
+            label: 'การตรวจนับจริงบนชั้น',
+            detail: 'บนชั้นวางมีหนังสือชุดนี้ 12 เล่ม และในระบบคอมพิวเตอร์ไม่มีประวัติการยืมออกไปแม้แต่เล่มเดียว'
+          },
+          {
+            icon: '📦',
+            label: 'กล่องพัสดุในห้องเก็บของ',
+            detail: 'พบกล่องพัสดุที่ยังไม่ได้แกะอีก 1 กล่องวางอยู่มุมห้องเก็บของ เมื่อเปิดดูพบหนังสือที่เหลืออีก 8 เล่ม'
+          }
+        ],
+        question: 'จากหลักฐานทั้ง 3 ชิ้นในห้องสมุด ข้อสรุปใดถูกต้องและรอบคอบที่สุด?',
+        hintWrong: 'ดูหลักฐานชิ้นที่ 3 ให้ดีครับ! หนังสืออีก 8 เล่มอยู่ในกล่องที่ยังไม่ได้แกะและลงชั้นวาง ไม่ได้ถูกขโมยหายไปไหน',
+        options: [
+          {
+            text: 'สรุปทันทีว่าบรรณารักษ์ขโมยหนังสือ 8 เล่มไปขายต่อ',
+            isCorrect: false
+          },
+          {
+            text: 'ตรวจสอบหลักฐานครบทุกจุดแล้วพบว่าหนังสืออีก 8 เล่มอยู่ในกล่องที่ยังไม่ได้แกะขึ้นชั้น จึงควรนำขึ้นชั้นและปรับปรุงขั้นตอนตรวจรับให้ครบถ้วน',
+            isCorrect: true
+          },
+          {
+            text: 'แก้ตัวเลขในทะเบียนจาก 20 เล่มให้เหลือ 12 เล่มโดยไม่เปิดดูกล่องพัสดุ',
+            isCorrect: false
+          }
+        ],
+        explanation: 'นี่คือตัวอย่างสำคัญของการไม่ด่วนสรุป! การตรวจค้นหาหลักฐานให้ครบทุกมุมทำให้พบว่าหนังสืออีก 8 เล่มอยู่ในกล่องพัสดุที่รอลงชั้น การแยกแยะระหว่างความล่าช้าในการจัดเก็บกับการทุจริตต้องอาศัยหลักฐานที่ครบถ้วนครับ'
+      },
+      {
+        code: 'CASE_14',
+        station: 'ฐานที่ 14: ห้องคอมพิวเตอร์ / ครุภัณฑ์',
+        emoji: '💻',
+        title: 'ตรวจสอบสเปกครุภัณฑ์ห้องคอมพิวเตอร์',
+        location: '📍 ฐานที่ 14: ห้องคอมพิวเตอร์ / ครุภัณฑ์',
+        pillar: 'การตรวจรับพัสดุทางเทคนิคตามคุณลักษณะเฉพาะ',
+        sceneGradient: 'linear-gradient(135deg, #bae6fd 0%, #c7d2fe 100%)',
+        npcAvatar: '🧑‍💻',
+        npcName: 'ครูผู้ดูแลห้องคอมฯ',
+        dialogue: 'นักสืบครับ! เอกสารส่งมอบงานระบุว่าอัปเกรดหน่วยความจำ (RAM) และฮาร์ดดิสก์ความเร็วสูงให้คอมพิวเตอร์ครบทั้ง 30 เครื่อง แต่พอเปิดเช็กข้อมูลในระบบจริงหลายเครื่องยังเป็นสเปกเก่าอยู่เลยครับ!',
+        clues: [
+          {
+            icon: '📄',
+            label: 'ใบคุณลักษณะเฉพาะ (TOR)',
+            detail: 'กำหนดให้ติดตั้ง RAM 16GB และ SSD 512GB ครบทุกเครื่องจำนวน 30 เครื่อง'
+          },
+          {
+            icon: '🖥️',
+            label: 'ข้อมูลระบบในเครื่องจริง',
+            detail: 'ตรวจสอบหน้าจอ System Info พบว่ามี 10 เครื่องที่ยังแสดงค่า RAM 8GB และฮาร์ดดิสก์รุ่นเดิม'
+          },
+          {
+            icon: '✍️',
+            label: 'บันทึกการตรวจรับงาน',
+            detail: 'กรรมการสุ่มตรวจเพียง 2 เครื่องหน้าห้องแล้วเซ็นรับรองทั้งหมดโดยไม่ได้ตรวจทุกเครื่อง'
+          }
+        ],
+        question: 'เมื่อพบว่าสเปกคอมพิวเตอร์บางส่วนไม่ตรงตามสัญญาจัดซื้อ ควรดำเนินการอย่างไร?',
+        hintWrong: 'ต้องบันทึกหลักฐานสเปกจริงทุกเครื่อง แจ้งคณะกรรมการตรวจรับ และให้ผู้ขายแก้ไขติดตั้งให้ครบตามสัญญาครับ',
+        options: [
+          {
+            text: 'บันทึกหลักฐานสเปกเครื่องจริงทุกเครื่อง แจ้งคณะกรรมการตรวจรับ และให้ผู้รับจ้างแก้ไขติดตั้งให้ครบตามสัญญา',
+            isCorrect: true
+          },
+          {
+            text: 'ปล่อยผ่านไปเพราะเครื่องส่วนใหญ่ใช้งานได้เหมือนกัน',
+            isCorrect: false
+          },
+          {
+            text: 'แก้ไขตัวเลขในใบคุณลักษณะเฉพาะให้ลดลงตามเครื่องที่มีอยู่',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การตรวจรับครุภัณฑ์ต้องตรวจสอบคุณสมบัติทางเทคนิคให้ครบถ้วนตามสัญญา ไม่ควรสุ่มตรวจเพียงผิวเผิน เพราะการส่งมอบของสเปกต่ำกว่าที่กำหนดทำให้หน่วยงานเสียประโยชน์และไม่คุ้มค่างบประมาณครับ'
+      },
+      {
+        code: 'CASE_15',
+        station: 'ฐานที่ 15: สนามกีฬา / ค่าซ่อมแซม',
+        emoji: '🏟️',
+        title: 'ตรวจสอบงานปรับปรุงพื้นสนามกีฬา',
+        location: '📍 ฐานที่ 15: สนามกีฬา / ค่าซ่อมแซม',
+        pillar: 'การเปรียบเทียบภาพถ่ายก่อน-หลังและมาตรฐานงานก่อสร้าง',
+        sceneGradient: 'linear-gradient(135deg, #a7f3d0 0%, #bae6fd 100%)',
+        npcAvatar: '🏃‍♂️',
+        npcName: 'กัปตันทีมกีฬา',
+        dialogue: 'นักสืบครับ! งบปรับปรุงพื้นสนามกีฬาเบิกจ่ายไปเต็มจำนวนแล้ว แต่พอพวกเรามาซ้อมวิ่งกลับพบว่าพื้นยังมีรอยแตกร้าวและเส้นสนามจางจนมองแทบไม่เห็นครับ!',
+        clues: [
+          {
+            icon: '📑',
+            label: 'ใบเบิกค่าจ้างปรับปรุงสนาม',
+            detail: 'ระบุรายการซ่อมรอยแตกร้าว เคลือบพื้นผิวใหม่ และตีเส้นสนามมาตรฐานครบถ้วน'
+          },
+          {
+            icon: '📸',
+            label: 'รูปถ่ายก่อน-หลังดำเนินงาน',
+            detail: 'รูปถ่าย "หลังซ่อม" ในรายงานถ่ายมุมไกลเพียงมุมเดียว ไม่เห็นรายละเอียดพื้นผิวที่แตกร้าว'
+          },
+          {
+            icon: '👟',
+            label: 'สภาพพื้นสนามจริง',
+            detail: 'บริเวณมุมสนามมีรอยแตกขนาดใหญ่ที่เสี่ยงต่อการสะดุดล้ม และสีเส้นขอบสนามหลุดลอก'
+          }
+        ],
+        question: 'เหตุใดรูปถ่ายมุมไกลในรายงานจึงไม่เพียงพอต่อการตรวจรับงาน และควรตรวจสอบอย่างไร?',
+        hintWrong: 'ต้องลงตรวจพื้นที่จริงอย่างละเอียด ถ่ายภาพจุดชำรุดประกอบหลักฐาน และให้ผู้รับจ้างแก้ไขงานให้ได้มาตรฐานครับ',
+        options: [
+          {
+            text: 'เชื่อตามรูปถ่ายมุมไกลในเอกสารเพราะดูเรียบร้อยดีแล้ว',
+            isCorrect: false
+          },
+          {
+            text: 'ลงตรวจพื้นที่จริงอย่างละเอียด บันทึกภาพจุดชำรุดเป็นหลักฐาน และแจ้งให้ผู้รับผิดชอบแก้ไขงานให้ตรงตามมาตรฐาน',
+            isCorrect: true
+          },
+          {
+            text: 'ห้ามนักกีฬาลงซ้อมในสนามเพื่อไม่ให้พื้นแตกเพิ่ม',
+            isCorrect: false
+          }
+        ],
+        explanation: 'เอกสารและภาพถ่ายบางมุมอาจปกปิดข้อบกพร่องของงานได้ การลงตรวจสอบสภาพจริงภาคสนามอย่างละเอียดช่วยให้มั่นใจว่างานซ่อมแซมมีคุณภาพ ปลอดภัย และคุ้มค่ากับงบประมาณที่ใช้ไปครับ'
+      },
+      {
+        code: 'CASE_16',
+        station: 'ฐานที่ 16: ลานจอดรถ / รถส่วนรวม',
+        emoji: '🚐',
+        title: 'ตรวจสอบการใช้รถและยานพาหนะส่วนรวม',
+        location: '📍 ฐานที่ 16: ลานจอดรถ / รถส่วนรวม',
+        pillar: 'การใช้ทรัพย์สินส่วนรวมตามภารกิจและความโปร่งใส',
+        sceneGradient: 'linear-gradient(135deg, #fecdd3 0%, #e0f2fe 100%)',
+        npcAvatar: '🧑‍✈️',
+        npcName: 'เจ้าหน้าที่ดูแลยานพาหนะ',
+        dialogue: 'นักสืบครับ! รถตู้ส่วนรวมถูกขับออกไปนอกพื้นที่ในช่วงวันอาทิตย์ และเลขไมล์เพิ่มขึ้นเกือบ 150 กิโลเมตร โดยไม่มีการลงบันทึกขอใช้รถในสมุดคุมเลยครับ!',
+        clues: [
+          {
+            icon: '📓',
+            label: 'สมุดบันทึกการใช้รถ',
+            detail: 'ไม่มีรายการขออนุมัติใช้รถในวันอาทิตย์ และไม่มีการลงเลขไมล์ก่อนออกเดินทาง'
+          },
+          {
+            icon: '⛽',
+            label: 'บิลค่าน้ำมันเชื้อเพลิง',
+            detail: 'พบใบเสร็จเติมน้ำมันในวันอาทิตย์ที่สถานีบริการนอกเส้นทางภารกิจของหน่วยงาน'
+          },
+          {
+            icon: '📅',
+            label: 'ตารางภารกิจส่วนรวม',
+            detail: 'ในวันอาทิตย์ไม่มีการจัดกิจกรรมหรือภารกิจนอกสถานที่ของหน่วยงานแต่อย่างใด'
+          }
+        ],
+        question: 'การใช้รถส่วนรวมนอกภารกิจโดยไม่บันทึกข้อมูล สะท้อนปัญหาด้านใดและควรป้องกันอย่างไร?',
+        hintWrong: 'เป็นการนำทรัพย์สินและงบค่าน้ำมันส่วนรวมไปใช้ส่วนตัว ควรมีระบบขออนุญาตและบันทึกเลขไมล์ทุกครั้งที่ใช้งานครับ',
+        options: [
+          {
+            text: 'เป็นการใช้ทรัพย์สินส่วนรวมเพื่อประโยชน์ส่วนตัว ควรกำหนดให้ขออนุญาตล่วงหน้าและบันทึกเลขไมล์กับเส้นทางทุกครั้ง',
+            isCorrect: true
+          },
+          {
+            text: 'ไม่เป็นไรหากผู้ขับช่วยล้างรถให้สะอาดก่อนนำมาจอดคืน',
+            isCorrect: false
+          },
+          {
+            text: 'ไม่ต้องจดเลขไมล์รถเพราะทำให้เสียเวลาในการเดินทาง',
+            isCorrect: false
+          }
+        ],
+        explanation: 'ยานพาหนะและน้ำมันเชื้อเพลิงของส่วนรวมมีไว้เพื่อปฏิบัติภารกิจส่วนรวมเท่านั้น การนำออกไปใช้ส่วนตัวคือการทุจริตต่อหน้าที่และเบียดบังทรัพย์สินส่วนรวม ระบบบันทึกการเดินทางที่ตรวจสอบได้จะช่วยป้องกันปัญหานี้ครับ'
+      },
+      {
+        code: 'CASE_17',
+        station: 'ฐานที่ 17: สหกรณ์ / ร้านค้าสวัสดิการ',
+        emoji: '🏪',
+        title: 'ตรวจสอบป้ายราคาและใบเสร็จร้านค้าสวัสดิการ',
+        location: '📍 ฐานที่ 17: สหกรณ์ / ร้านค้าสวัสดิการ',
+        pillar: 'ความซื่อสัตย์ในการค้าขายและการแสดงราคาที่โปร่งใส',
+        sceneGradient: 'linear-gradient(135deg, #fef3c7 0%, #d1fae5 100%)',
+        npcAvatar: '🧑‍🎓',
+        npcName: 'สมาชิกสหกรณ์',
+        dialogue: 'นักสืบครับ! สมุดจดบันทึกบนชั้นวางติดป้ายราคาเล่มละ 15 บาท แต่พอไปชำระเงินที่เคาน์เตอร์กลับถูกคิดราคาเล่มละ 20 บาท แถมไม่มีป้ายแจ้งปรับราคาเลยครับ!',
+        clues: [
+          {
+            icon: '🏷️',
+            label: 'ป้ายราคาสินค้าบนชั้นวาง',
+            detail: 'ป้ายราคาที่ติดหน้าชั้นวางระบุราคาสมุดจดบันทึกชัดเจนว่า 15 บาท'
+          },
+          {
+            icon: '🧾',
+            label: 'ใบเสร็จรับเงิน',
+            detail: 'ในใบเสร็จคิดราคาสมุด 20 บาท ทำให้ผู้ซื้อจ่ายเกินไป 5 บาทโดยไม่ทราบสาเหตุ'
+          },
+          {
+            icon: '📊',
+            label: 'บัญชีราคาสินค้าตั้งต้น',
+            detail: 'ตรวจบัญชีราคาขายของร้านสวัสดิการพบว่ามีการปรับราคาทุนขึ้นเป็น 20 บาทแล้ว แต่พนักงานลืมเปลี่ยนป้ายบนชั้น'
+          }
+        ],
+        question: 'เมื่อตรวจสอบหลักฐานครบแล้วพบว่าเกิดจากการลืมเปลี่ยนป้ายราคาบนชั้น ควรแก้ไขอย่างไรให้โปร่งใส?',
+        hintWrong: 'ต้องคืนส่วนต่างให้ผู้ซื้อตามป้ายราคาที่แสดงอยู่ รีบแก้ไขป้ายราคาให้ตรงกับระบบ และตรวจสอบจุดอื่นๆ เพิ่มเติมครับ',
+        options: [
+          {
+            text: 'แจ้งผู้ดูแลร้านคืนส่วนต่างตามป้ายราคาที่แสดงไว้ รีบปรับปรุงป้ายราคาบนชั้นให้ตรงกับระบบ และตรวจเช็กสินค้าอื่นให้ถูกต้อง',
+            isCorrect: true
+          },
+          {
+            text: 'ปล่อยให้ป้ายราคาผิดต่อไปเพื่อจะได้เก็บเงินเพิ่มจากผู้ซื้อ',
+            isCorrect: false
+          },
+          {
+            text: 'กล่าวหาว่าร้านค้าโกงเงินทันทีโดยไม่ตรวจสอบบัญชีราคาสินค้า',
+            isCorrect: false
+          }
+        ],
+        explanation: 'ความโปร่งใสในการจำหน่ายสินค้าเริ่มต้นจากการแสดงป้ายราคาที่ตรงกับราคาขายจริง การตรวจสอบทั้งป้ายราคา ใบเสร็จ และบัญชีสินค้าช่วยให้แยกแยะระหว่างความผิดพลาดในการบริหารจัดการกับการเอาเปรียบผู้บริโภคได้ครับ'
+      },
+      {
+        code: 'CASE_18',
+        station: 'ฐานที่ 18: หอประชุม / งานอีเวนต์',
+        emoji: '🎭',
+        title: 'ตรวจสอบค่าเช่าอุปกรณ์จัดงานในหอประชุม',
+        location: '📍 ฐานที่ 18: หอประชุม / งานอีเวนต์',
+        pillar: 'การตรวจสอบสัญญาเช่าและการใช้งานจริง',
+        sceneGradient: 'linear-gradient(135deg, #ddd6fe 0%, #fbcfe8 100%)',
+        npcAvatar: '👩‍💼',
+        npcName: 'ผู้ประสานงานเวที',
+        dialogue: 'นักสืบคะ! ใบแจ้งหนี้ค่าเช่าชุดไฟและเครื่องเสียงในหอประชุมคิดค่าเช่าเต็มวัน 8 ชั่วโมง และคิดจำนวนไฟสปอตไลท์ 12 ดวง แต่ตอนจัดงานจริงเราใช้แค่ 4 ชั่วโมงและมีไฟแค่ 6 ดวงเองค่ะ!',
+        clues: [
+          {
+            icon: '📄',
+            label: 'ใบแจ้งหนี้ค่าเช่าอุปกรณ์',
+            detail: 'เรียกเก็บค่าเช่า 8 ชั่วโมงเต็มวัน พร้อมค่าเช่าไฟสปอตไลท์ 12 ดวง'
+          },
+          {
+            icon: '🗺️',
+            label: 'ผังการจัดงานและภาพถ่ายจริง',
+            detail: 'บนเวทีมีการติดตั้งไฟสปอตไลท์เพียง 6 ดวงตามพื้นที่หอประชุม'
+          },
+          {
+            icon: '⏱️',
+            label: 'บันทึกเวลาเข้า-ออกหอประชุม',
+            detail: 'สมุดลงเวลาของเจ้าหน้าที่หอประชุมระบุว่าผู้ให้เช่านำอุปกรณ์เข้ามาติดตั้งและเก็บกลับรวมเวลา 4 ชั่วโมง'
+          }
+        ],
+        question: 'เมื่อใบแจ้งหนี้เรียกเก็บเงินสูงกว่าจำนวนอุปกรณ์และเวลาใช้งานจริง นักสืบควรทำอย่างไร?',
+        hintWrong: 'นำหลักฐานผังงาน ภาพถ่าย และบันทึกเวลาไปตรวจสอบเทียบกับสัญญา และเจรจาปรับยอดชำระตามใช้งานจริงครับ',
+        options: [
+          {
+            text: 'จ่ายเงินเต็มจำนวนตามใบแจ้งหนี้เพื่อตัดปัญหา',
+            isCorrect: false
+          },
+          {
+            text: 'นำบันทึกเวลา ภาพถ่าย และผังอุปกรณ์จริงไปตรวจสอบกับสัญญา และแจ้งให้ผู้ให้เช่าแก้ไขใบแจ้งหนี้ให้ตรงตามการใช้งานจริง',
+            isCorrect: true
+          },
+          {
+            text: 'ไม่จ่ายค่าเช่าเลยทั้งหมดแม้ส่วนที่ใช้งานจริง',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การเบิกจ่ายค่าเช่าอุปกรณ์ต้องตรงตามจำนวนและระยะเวลาที่ใช้งานจริง การเก็บบันทึกเวลาและภาพถ่ายหน้างานช่วยให้ตรวจสอบความถูกต้องของใบแจ้งหนี้และป้องกันการรั่วไหลของงบประมาณได้ครับ'
+      },
+      {
+        code: 'CASE_19',
+        station: 'ฐานที่ 19: ห้องพยาบาล / เวชภัณฑ์',
+        emoji: '🏥',
+        title: 'ตรวจสอบสต็อกและวันหมดอายุเวชภัณฑ์',
+        location: '📍 ฐานที่ 19: ห้องพยาบาล / เวชภัณฑ์',
+        pillar: 'การบริหารคลังพัสดุและความรับผิดชอบต่อส่วนรวม',
+        sceneGradient: 'linear-gradient(135deg, #d1fae5 0%, #fef3c7 100%)',
+        npcAvatar: '👩‍⚕️',
+        npcName: 'อาสาสมัครห้องพยาบาล',
+        dialogue: 'นักสืบคะ! ในบัญชีคลังยาของห้องพยาบาลระบุว่ามียาสามัญและชุดทำแผลพร้อมใช้งานครบถ้วน แต่พอเปิดตู้ยาตรวจดูจริงกลับพบยาหลายกล่องหมดอายุแล้ว และบางรายการขาดสต็อกค่ะ!',
+        clues: [
+          {
+            icon: '📒',
+            label: 'บัญชีคลังยาและเวชภัณฑ์',
+            detail: 'ลงยอดคงเหลือตามกระดาษครบถ้วน แต่ไม่มีการบันทึกวันหมดอายุและการเบิกจ่ายรายวัน'
+          },
+          {
+            icon: '💊',
+            label: 'วันหมดอายุบนกล่องยาจริง',
+            detail: 'พบยาแก้ปวดและน้ำยาล้างแผลหลายขวดหมดอายุไปเมื่อ 3 เดือนก่อนปะปนอยู่ในตู้'
+          },
+          {
+            icon: '📦',
+            label: 'จำนวนเวชภัณฑ์คงเหลือจริง',
+            detail: 'ผ้าก๊อซและพลาสเตอร์เหลือเพียงครึ่งเดียวของยอดที่ระบุในบัญชีคลังยา'
+          }
+        ],
+        question: 'ปัญหาในห้องพยาบาลเกิดจากจุดใด และควรวางระบบตรวจสอบอย่างไร?',
+        hintWrong: 'ขาดการตรวจนับสต็อกจริงและระบบบันทึกการเบิกจ่าย-วันหมดอายุ ต้องคัดแยกยาหมดอายุออกทันทีและปรับปรุงระบบบัญชีครับ',
+        options: [
+          {
+            text: 'คัดแยกยาหมดอายุออกทันที ตรวจนับสต็อกจริงให้ตรงกับบัญชี และวางระบบบันทึกการเบิกจ่ายพร้อมวันหมดอายุอย่างสม่ำเสมอ',
+            isCorrect: true
+          },
+          {
+            text: 'เก็บยาหมดอายุไว้ในตู้ต่อไปเพื่อให้จำนวนกล่องครบตามบัญชี',
+            isCorrect: false
+          },
+          {
+            text: 'ลบบัญชีคลังยาทิ้งจะได้ไม่ต้องตรวจนับเปรียบเทียบอีก',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การดูแลเวชภัณฑ์ส่วนรวมต้องอาศัยความซื่อสัตย์และความรอบคอบ บัญชีคลังพัสดุต้องสะท้อนจำนวนและคุณภาพที่ใช้งานได้จริง การตรวจเช็กวันหมดอายุและบันทึกเบิกจ่ายสม่ำเสมอช่วยรักษาความปลอดภัยของทุกคนครับ'
+      },
+      {
+        code: 'CASE_20',
+        station: 'ฐานที่ 20: เวทีสรุปคดี / ตรวจทานสุดท้าย',
+        emoji: '🏆',
+        title: 'แยกแยะความผิดพลาดจากการคำนวณกับการทุจริต',
+        location: '📍 ฐานที่ 20: เวทีสรุปคดี / ตรวจทานสุดท้าย',
+        pillar: 'ความเป็นธรรมในการตรวจสอบและการสรุปผลบนฐานหลักฐาน',
+        sceneGradient: 'linear-gradient(135deg, #fde68a 0%, #fbcfe8 100%)',
+        npcAvatar: '🕵️‍♂️',
+        npcName: 'ประธานคณะกรรมการตรวจสอบ',
+        dialogue: 'นักสืบ! มาถึงคดีสุดท้ายที่ 20 แล้ว เอกสารสรุปผลโครงการระบุรายจ่ายรวม 2,450 บาท แต่พอลองกดเครื่องคิดเลขบวกรายการย่อยทั้ง 4 รายการกลับได้ 2,350 บาท ต่างกัน 100 บาท เราจะตัดสินเรื่องนี้อย่างไรดี?',
+        clues: [
+          {
+            icon: '🧮',
+            label: 'ตารางคำนวณตัวเลข',
+            detail: 'รายการย่อย 4 บรรทัดคือ 600 + 750 + 500 + 500 = 2,350 บาท แต่ผู้สรุปเขียนผลรวมผิดเป็น 2,450 บาท'
+          },
+          {
+            icon: '🧾',
+            label: 'เอกสารใบเสร็จต้นฉบับ',
+            detail: 'ใบเสร็จทั้ง 4 ใบมีตัวเลขตรงกับรายการย่อยครบถ้วน (600, 750, 500, 500 บาท) และมีลายเซ็นร้านค้าถูกต้อง'
+          },
+          {
+            icon: '💵',
+            label: 'เงินสดคงเหลือและคำชี้แจง',
+            detail: 'เงินสดที่ส่งคืนคลังตรงตามยอดที่คำนวณได้จริง (หัก 2,350 บาท) ผู้จัดทำยอมรับว่าบวกเลขในกระดาษผิดพลาด'
+          }
+        ],
+        question: 'เมื่อตรวจสอบหลักฐานครบทุกชิ้นแล้วพบว่ายอดรวมคลาดเคลื่อนเพราะบวกเลขผิด นักสืบควรดำเนินการอย่างไร?',
+        hintWrong: 'ยึดหลักฐานและเจตนาเป็นสำคัญ เมื่อพิสูจน์ได้ว่าเกิดจากการคำนวณผิดพลาดและเงินครบถ้วน ต้องแก้ไขตัวเลขให้ถูกต้องอย่างโปร่งใสครับ',
+        options: [
+          {
+            text: 'สรุปว่าเป็นการทุจริตยักยอกเงิน 100 บาททันทีเพราะตัวเลขรวมในเอกสารเขียนผิด',
+            isCorrect: false
+          },
+          {
+            text: 'แยกแยะระหว่างความผิดพลาดทางคณิตศาสตร์กับการทุจริต แก้ไขตัวเลขสรุปให้ถูกต้องตามใบเสร็จและเงินจริง พร้อมบันทึกหมายเหตุอย่างโปร่งใส',
+            isCorrect: true
+          },
+          {
+            text: 'ปล่อยตัวเลขที่บวกผิดไว้ตามเดิมเพื่อไม่ให้เอกสารมีรอยแก้ไข',
+            isCorrect: false
+          }
+        ],
+        explanation: 'สุดยอดนักสืบต้านทุจริตต้องมีความยุติธรรมและรอบคอบ สามารถแยกแยะระหว่าง "ความผิดพลาดโดยสุจริต" (Human Error) กับ "การทุจริต" ได้จากหลักฐานรอบด้าน เมื่อตรวจพบว่าเกิดจากการบวกเลขผิดและเงินครบถ้วน ต้องแก้ไขให้ถูกต้องตามจริงอย่างโปร่งใสครับ'
+      }
+    ];
+
+    /**
+     * 2. สถานะของแอปพลิเคชัน & LocalStorage Persistence
+     */
+    const STORAGE_KEY = 'ar_qr_detective_solved_20_v1';
+
+
+      <div id="badge-book-grid" class="w-full flex-1 overflow-y-auto flex flex-col gap-2 mb-3 pr-1"></div>
+
+      <!-- ปุ่มรับใบประกาศเกียรติคุณ (แสดงเมื่อปิดครบ 10 คดี) -->
+      <button id="btn-open-certificate" onclick="openCertificateModal()"
+        class="hidden w-full py-3 mb-2 rounded-3xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white font-extrabold text-sm shadow-soft animate-bounce">
+        🏆 เปิดใบประกาศเกียรติคุณยอดนักสืบ!
+      </button>
+
+      <div class="w-full flex items-center gap-2">
+        <button onclick="resetAllProgress()"
+          class="py-2.5 px-3 rounded-2xl bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold">
+          รีเซ็ตสถิติ
+        </button>
+        <button onclick="closeModal('modal-badge-book')"
+          class="flex-1 py-2.5 rounded-3xl bg-sky-500 text-white font-bold text-sm">
+          ปิดสมุดพก
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL 6: ใบประกาศเกียรติคุณยอดนักสืบ (CERTIFICATE) ================= -->
+  <div id="modal-certificate" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md glass-card rounded-3xl p-6 shadow-2xl flex flex-col items-center justify-center text-center animate-pop border-4 border-amber-400">
+      <div class="text-5xl mb-2">🏆🎖️🕵️‍♂️</div>
+      <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-extrabold">CERTIFICATE OF INTEGRITY</span>
+      <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 dark:text-white mt-2">ใบประกาศเกียรติคุณยอดนักสืบ</h2>
+      <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">ขอมอบเกียรติบัตรนี้เพื่อแสดงว่า</p>
+
+      <input id="detective-name-input" type="text" placeholder="พิมพ์ชื่อนักสืบของคุณที่นี่..."
+        class="w-full my-3 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-amber-300 text-center font-extrabold text-base text-slate-800 dark:text-white focus:outline-none" />
+
+      <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed mb-4">
+        ได้ผ่านการสืบสวน วิเคราะห์หลักฐาน และปิดคดีต้านทุจริตครบทั้ง <strong>10 คดี</strong> ด้วยความซื่อสัตย์ โปร่งใส และยึดมั่นในผลประโยชน์ส่วนรวม
+      </p>
+
+      <div class="w-full flex items-center gap-2">
+        <button onclick="downloadCertificatePNG()"
+          class="flex-1 py-3 px-4 rounded-3xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs sm:text-sm shadow-soft active:scale-95 transition">
+          📥 บันทึกเกียรติบัตร (.PNG)
+        </button>
+        <button onclick="closeModal('modal-certificate')"
+          class="py-3 px-5 rounded-3xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs sm:text-sm">
+          ปิด
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= JAVASCRIPT ================= -->
+  <script>
+    /**
+     * 1. คลังคดีต้านทุจริตทั้ง 10 สถานการณ์ (ข้อ 1 จากภาพตัวอย่าง + 9 คดีวิเคราะห์หลักฐาน)
+     */
+    const DETECTIVE_CASES = [
+      {
+        code: 'CASE_01',
+        emoji: '💰',
+        title: 'ตรวจสอบงบประมาณจำลอง 1,000 บาท',
+        location: '📍 ศูนย์ตรวจสอบบัญชีและงบประมาณ',
+        pillar: 'การคิดวิเคราะห์ ตรวจสอบหลักฐาน และไม่ด่วนสรุป',
+        sceneGradient: 'linear-gradient(135deg, #bae6fd 0%, #fef3c7 100%)',
+        npcAvatar: '🧑‍💼',
+        npcName: 'ผู้ดูแลงบประมาณ',
+        dialogue: 'นักสืบครับ! กิจกรรมของเราได้รับงบประมาณจำลอง 1,000 บาท บันทึกรายจ่ายรวม 880 บาท และเงินคงเหลือ 120 บาท ช่วยสแกน Marker ตรวจสอบข้อมูลประกอบเปรียบเทียบกับเอกสารแต่ละประเภทว่าสอดคล้องกันหรือไม่ และมีจุดใดควรตั้งข้อสงสัยครับ!',
+        clues: [
+          {
+            icon: '🧾',
+            label: 'ใบเสร็จรับเงินย่อย',
+            detail: 'รวบรวมใบเสร็จค่าอุปกรณ์ 3 ใบ (350 + 280 + 200 = 830 บาท) และมีรายการค่าเดินทาง 50 บาทที่เขียนด้วยลายมือแต่ยังไม่ได้แนบตั๋วโดยสาร'
+          },
+          {
+            icon: '📒',
+            label: 'สมุดบันทึกการรับ-จ่าย',
+            detail: 'ลงยอดรับ 1,000 บาท รายจ่ายรวม 880 บาท เงินคงเหลือตามบัญชี 120 บาท ตัวเลขทางคณิตศาสตร์ถูกต้องตามสมการ แต่ต้องเทียบกับเอกสารจริง'
+          },
+          {
+            icon: '💵',
+            label: 'เงินสดคงเหลือจริง',
+            detail: 'ตรวจนับเงินสดในซองงบประมาณพบธนบัตรและเหรียญรวม 120 บาทครบถ้วน ไม่ได้สูญหาย แต่เอกสารประกอบรายจ่าย 50 บาทยังไม่สมบูรณ์'
+          }
+        ],
+        question: 'เมื่อสแกน Marker และพบความผิดปกติของเอกสารประกอบรายจ่าย 50 บาท (จากงบ 1,000 บาท จ่าย 880 บาท เหลือ 120 บาท) นักสืบควรทำอย่างไร?',
+        hintWrong: 'หัวใจสำคัญคือผู้เล่นต้องไม่ด่วนสรุปว่ามีการทุจริตจากความผิดปกติเพียงอย่างเดียว แต่ต้องตรวจสอบข้อมูลและใช้หลักฐานประกอบก่อนตัดสินใจอย่างมีเหตุผลครับ',
+        options: [
+          {
+            text: 'ด่วนสรุปทันทีว่าผู้ดูแลงบประมาณยักยอกเงิน 50 บาท เพราะไม่มีตั๋วโดยสารแนบ',
+            isCorrect: false
+          },
+          {
+            text: 'ไม่ด่วนสรุปจากความผิดปกติเพียงจุดเดียว แต่เปรียบเทียบเอกสารทุกประเภท ตรวจสอบหลักฐานเพิ่มเติม และสอบถามผู้เกี่ยวข้องอย่างมีเหตุผลก่อนตัดสินใจ',
+            isCorrect: true
+          },
+          {
+            text: 'ไม่ต้องตรวจสอบเอกสารใดๆ เพราะเห็นเงินสดคงเหลือในซองครบ 120 บาทแล้ว',
+            isCorrect: false
+          }
+        ],
+        explanation: 'หัวใจของการตรวจสอบคือการคิดวิเคราะห์อย่างมีเหตุผล ผู้เล่นต้องไม่ด่วนสรุปว่ามีการทุจริตจากความผิดปกติเพียงจุดเดียว แต่ต้องนำข้อมูลมาเปรียบเทียบกับเอกสารแต่ละประเภท ตรวจสอบข้อเท็จจริง และใช้หลักฐานประกอบให้รอบด้านก่อนตัดสินใจครับ'
+      },
+      {
+        code: 'CASE_02',
+        emoji: '📅',
+        title: 'ใบเสร็จรับเงินที่วันที่ไม่ตรงกับวันจัดกิจกรรม',
+        location: '📍 กองอำนวยการค่ายอาสา',
+        pillar: 'ความสอดคล้องของเอกสารและหลักฐานการส่งมอบ',
+        sceneGradient: 'linear-gradient(135deg, #fbcfe8 0%, #bae6fd 100%)',
+        npcAvatar: '👩‍🎓',
+        npcName: 'ฝ่ายการเงินโครงการ',
+        dialogue: 'นักสืบคะ! โครงการค่ายอาสาของเราจัดขึ้นวันที่ 15 แต่พอตรวจแฟ้มบัญชีกลับพบใบเสร็จค่าอุปกรณ์ลงวันที่ 3 แถมยังไม่มีลายเซ็นผู้รับของด้วยค่ะ!',
+        clues: [
+          {
+            icon: '🧾',
+            label: 'ใบเสร็จรับเงิน',
+            detail: 'ลงวันที่ 3 ของเดือน ซึ่งเกิดก่อนวันจัดค่ายถึง 12 วัน และช่องผู้รับมอบสินค้าเว้นว่างไม่มีลายเซ็นกำกับ'
+          },
+          {
+            icon: '🗓️',
+            label: 'กำหนดการค่ายอาสา',
+            detail: 'ระบุวันจัดกิจกรรมและวันเบิกงบประมาณเริ่มต้นในวันที่ 15 ของเดือน ไม่มีการอนุมัติให้จัดซื้อล่วงหน้า'
+          },
+          {
+            icon: '📦',
+            label: 'บัญชีตรวจรับพัสดุ',
+            detail: 'ไม่มีรายการบันทึกว่านำอุปกรณ์ชุดนี้เข้าคลังหรือนำไปใช้งานจริงในวันจัดค่ายอาสา'
+          }
+        ],
+        question: 'ความไม่สอดคล้องของวันที่และลายเซ็นในใบเสร็จบ่งบอกถึงความเสี่ยงด้านใด และควรตรวจสอบอย่างไร?',
+        hintWrong: 'อย่าเพิ่งแก้ไขวันที่ในใบเสร็จเองหรืออนุมัติจ่ายทันที ต้องตรวจสอบย้อนกลับไปยังผู้จัดซื้อและหลักฐานการส่งมอบจริงก่อนครับ',
+        options: [
+          {
+            text: 'อนุมัติจ่ายเงินทันทีเพื่อไม่ให้เสียเวลาในการปิดบัญชีโครงการ',
+            isCorrect: false
+          },
+          {
+            text: 'สอบถามผู้จัดซื้อและตรวจสอบหลักฐานการส่งมอบจริง ว่ามีการซื้อของและใช้งานในกิจกรรมจริงหรือไม่ก่อนอนุมัติ',
+            isCorrect: true
+          },
+          {
+            text: 'ใช้ปากกาแก้ไขวันที่ในใบเสร็จจากวันที่ 3 ให้เป็นวันที่ 15 เพื่อให้เอกสารดูตรงกัน',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การตรวจสอบความสอดคล้องของวันเวลาและลายเซ็นผู้รับของช่วยป้องกันการนำบิลเก่าหรือบิลจากกิจกรรมอื่นมาเบิกซ้ำ การสอบถามข้อเท็จจริงและตรวจหลักฐานส่งมอบจริงคือขั้นตอนที่โปร่งใสและถูกต้องครับ'
+      },
+      {
+        code: 'CASE_03',
+        emoji: '🏷️',
+        title: 'ราคาสินค้าในใบเสนอราคาสูงกว่าราคาท้องตลาดมาก',
+        location: '📍 ฝ่ายจัดซื้อวัสดุสำนักงาน',
+        pillar: 'การเปรียบเทียบราคากลางและความคุ้มค่า',
+        sceneGradient: 'linear-gradient(135deg, #a7f3d0 0%, #fde68a 100%)',
+        npcAvatar: '🧑‍💼',
+        npcName: 'กรรมการตรวจรับ',
+        dialogue: 'นักสืบครับ! ฝ่ายจัดซื้อเสนอราคากระดาษและปากกาสำหรับกิจกรรมชมรมสูงกว่าร้านค้าทั่วไปเกือบเท่าตัว โดยอ้างว่าเป็น "รุ่นพิเศษ" แบบนี้เราจะตรวจสอบอย่างไรดีครับ?',
+        clues: [
+          {
+            icon: '📑',
+            label: 'ใบเสนอราคา',
+            detail: 'เสนอราคาชุดเครื่องเขียนสูงกว่าราคาขายปลีกทั่วไปถึง 90% โดยไม่ได้ระบุคุณสมบัติพิเศษที่ชัดเจน'
+          },
+          {
+            icon: '🏪',
+            label: 'ราคาอ้างอิงหลายร้านค้า',
+            detail: 'จากการสืบราคาจากร้านค้าเครื่องเขียนมาตรฐาน 3 แห่ง พบว่าสินค้าชนิดเดียวกันมีราคาถูกกว่าเกือบครึ่ง'
+          },
+          {
+            icon: '🖊️',
+            label: 'ตัวอย่างสินค้าจริง',
+            detail: 'ตรวจสอบรหัสรุ่นบนกล่องสินค้าพบว่าเป็นรุ่นมาตรฐานทั่วไป ไม่ใช่รุ่นพิเศษตามที่กล่าวอ้าง'
+          }
+        ],
+        question: 'จะพิสูจน์และแก้ไขปัญหาอย่างไรเมื่อพบใบเสนอราคาที่สูงกว่าราคาท้องตลาดมาก?',
+        hintWrong: 'ราคาที่แพงที่สุดไม่ได้แปลว่าคุ้มค่าที่สุด การเปรียบเทียบสเปกและราคาจากหลายแหล่งจะช่วยให้ตัดสินใจบนฐานข้อมูลจริงครับ',
+        options: [
+          {
+            text: 'เปรียบเทียบสเปกและราคาจากหลายแหล่ง พร้อมตรวจสอบว่าจำเป็นต้องใช้รุ่นพิเศษจริงหรือไม่ก่อนจัดซื้อ',
+            isCorrect: true
+          },
+          {
+            text: 'เลือกร้านที่เสนอราคาสูงสุดเพราะน่าจะดูน่าเชื่อถือและมีคุณภาพดีที่สุด',
+            isCorrect: false
+          },
+          {
+            text: 'ยอมรับราคาไปก่อนเพราะเป็นงบประมาณส่วนรวม ไม่ใช่เงินส่วนตัวของเรา',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การสืบราคากลางและเปรียบเทียบคุณสมบัติสินค้าจากหลายแหล่งอย่างเปิดเผย ช่วยป้องกันการตั้งราคาสูงเกินจริง (Over-pricing) และทำให้การใช้จ่ายงบประมาณเกิดความคุ้มค่าสูงสุดครับ'
+      },
+      {
+        code: 'CASE_04',
+        emoji: '✍️',
+        title: 'รายชื่อผู้เข้าร่วมอบรมซ้ำซ้อนในใบเซ็นชื่อ',
+        location: '📍 ห้องประชุมสัมมนา',
+        pillar: 'การตรวจสอบหลักฐานเชิงประจักษ์และพยานแวดล้อม',
+        sceneGradient: 'linear-gradient(135deg, #c7d2fe 0%, #fbcfe8 100%)',
+        npcAvatar: '👩‍🏫',
+        npcName: 'เจ้าหน้าที่ลงทะเบียน',
+        dialogue: 'นักสืบคะ! งบค่าอาหารว่างเบิกตามรายชื่อผู้เข้าร่วม 50 คน แต่เมื่อสแกน Marker ดูภาพถ่ายบรรยากาศในห้องกลับมีคนนั่งอยู่ราว 30 คน แถมลายมือเซ็นชื่อหลายบรรทัดยังเหมือนกันมากเลยค่ะ!',
+        clues: [
+          {
+            icon: '📋',
+            label: 'ใบลงทะเบียนเข้าร่วมงาน',
+            detail: 'มีรายชื่อครบ 50 คน แต่ลำดับที่ 31-50 มีรูปแบบลายมือการเซ็นชื่อคล้ายคลึงกันผิดปกติ'
+          },
+          {
+            icon: '📸',
+            label: 'ภาพถ่ายบรรยากาศงาน',
+            detail: 'ภาพถ่ายช่วงพักเบรกและช่วงบรรยายแสดงให้เห็นผู้เข้าร่วมนั่งอยู่จริงประมาณ 30 คนเท่านั้น'
+          },
+          {
+            icon: '🧁',
+            label: 'ใบเสร็จค่าอาหารว่าง',
+            detail: 'ร้านค้าออกบิลค่าอาหารว่าง 50 ชุด แต่ผู้จัดส่งยืนยันว่าส่งกล่องอาหารว่างมาเพียง 30 ชุดตามจำนวนคนจริง'
+          }
+        ],
+        question: 'ข้อพิรุธระหว่างใบเซ็นชื่อกับภาพถ่ายบรรยากาศ ชี้ให้เห็นจุดใดที่ต้องตรวจสอบก่อนสรุปผล?',
+        hintWrong: 'ควรตรวจสอบจำนวนอาหารที่สั่งจริงและสอบถามผู้จัดงาน เพื่อแยกแยะระหว่างการเซ็นชื่อแทนกันกับการทำรายชื่อเท็จเพื่อเบิกงบเกินครับ',
+        options: [
+          {
+            text: 'ตัดงบประมาณทั้งหมดทิ้งทันทีโดยไม่ต้องสอบถามข้อเท็จจริงจากผู้จัดงาน',
+            isCorrect: false
+          },
+          {
+            text: 'ตรวจสอบจำนวนอาหารที่ส่งมอบจริงและสอบถามพยานผู้จัดงาน เพื่อแยกแยะระหว่างการลงชื่อแทนกันกับรายชื่อเท็จ',
+            isCorrect: true
+          },
+          {
+            text: 'ถือว่าตัวเลข 30 กับ 50 ใกล้เคียงกัน ใช้เบิกจ่ายแทนกันได้ไม่มีปัญหา',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การเทียบหลักฐานหลายมิติ (ใบเซ็นชื่อ + ภาพถ่าย + ใบส่งของร้านค้า) ทำให้เห็นข้อเท็จจริงรอบด้าน ช่วยแยกแยะความคลาดเคลื่อนออกจากการสร้างรายชื่อเท็จเพื่อเบิกเงินเกินจำนวนจริงครับ'
+      },
+      {
+        code: 'CASE_05',
+        emoji: '📷',
+        title: 'การใช้อุปกรณ์ส่วนกลางเพื่อประโยชน์ส่วนตัว',
+        location: '📍 ห้องเก็บอุปกรณ์โสตทัศนศึกษา',
+        pillar: 'การแยกแยะผลประโยชน์ส่วนตนและผลประโยชน์ส่วนรวม',
+        sceneGradient: 'linear-gradient(135deg, #fde68a 0%, #a7f3d0 100%)',
+        npcAvatar: '🧑‍🔧',
+        npcName: 'ผู้ดูแลห้องอุปกรณ์',
+        dialogue: 'นักสืบครับ! กล้องถ่ายรูปและลำโพงของส่วนรวมถูกนำออกไปใช้ในงานปาร์ตี้ส่วนตัวช่วงวันหยุด โดยไม่ได้ลงบันทึกยืม แถมเอามาคืนตอนเช้าพร้อมแบตเตอรี่หมดเกลี้ยงจนงานส่วนรวมเกือบเริ่มไม่ทัน!',
+        clues: [
+          {
+            icon: '📒',
+            label: 'สมุดลงทะเบียนยืม-คืน',
+            detail: 'ไม่มีการลงชื่อขออนุญาตยืมอุปกรณ์ในช่วงวันหยุดสุดสัปดาห์แต่อย่างใด'
+          },
+          {
+            icon: '🔋',
+            label: 'สภาพอุปกรณ์ที่ส่งคืน',
+            detail: 'แบตเตอรี่กล้องหมดสนิท และเมมโมรีการ์ดยังมีภาพถ่ายงานเลี้ยงส่วนตัวค้างอยู่'
+          },
+          {
+            icon: '🗣️',
+            label: 'คำให้การพยาน',
+            detail: 'พยานเห็นสมาชิกคนหนึ่งหยิบกระเป๋ากล้องและลำโพงขึ้นรถส่วนตัวออกไปหลังเลิกกิจกรรมวันศุกร์'
+          }
+        ],
+        question: 'พฤติกรรมนี้ต่างจากการยืมเพื่อส่วนรวมอย่างไร และควรวางกติกาใดเพื่อป้องกัน?',
+        hintWrong: 'ทรัพย์สินส่วนรวมมีไว้เพื่อภารกิจส่วนรวมเท่านั้น การนำไปใช้ส่วนตัวโดยพลการคือการเบียดบังผลประโยชน์ส่วนรวมครับ',
+        options: [
+          {
+            text: 'แยกแยะประโยชน์ส่วนตนกับส่วนรวมให้ชัดเจน บันทึกการยืม-คืนให้โปร่งใส และกำหนดกติกาดูแลรักษาร่วมกัน',
+            isCorrect: true
+          },
+          {
+            text: 'แอบเก็บซ่อนอุปกรณ์ไว้ใช้เฉพาะกลุ่มตัวเองจะได้ไม่พังเสียหาย',
+            isCorrect: false
+          },
+          {
+            text: 'ไม่ต้องมีสมุดบันทึกการยืม-คืน เพราะทุกคนรู้จักกันดีอยู่แล้ว',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การแยกแยะผลประโยชน์ส่วนตนและผลประโยชน์ส่วนรวมคือรากฐานสำคัญของการต้านทุจริต อุปกรณ์ส่วนรวมต้องใช้เพื่อประโยชน์ส่วนรวมและมีระบบบันทึกยืม-คืนที่ตรวจสอบได้เสมอครับ'
+      },
+      {
+        code: 'CASE_06',
+        emoji: '👕',
+        title: 'เลือกผู้จัดทำเสื้อที่เป็นคนคุ้นเคยโดยไม่เทียบข้อเสนอ',
+        location: '📍 สำนักงานคณะกรรมการกิจกรรม',
+        pillar: 'ความโปร่งใสและการป้องกันผลประโยชน์ทับซ้อน',
+        sceneGradient: 'linear-gradient(135deg, #fecdd3 0%, #fde68a 100%)',
+        npcAvatar: '🧑‍💼',
+        npcName: 'สมาชิกคณะกรรมการ',
+        dialogue: 'นักสืบครับ! หัวหน้าโครงการเลือกเพื่อนสนิทเป็นผู้จัดทำเสื้อกิจกรรมโดยไม่เปิดรับข้อเสนอเปรียบเทียบจากร้านอื่นเลย โดยอ้างว่า "ไว้ใจได้ ทำงานเร็ว" แบบนี้โปร่งใสหรือเปล่าครับ?',
+        clues: [
+          {
+            icon: '📄',
+            label: 'รายละเอียดราคาที่เสนอ',
+            detail: 'ร้านของเพื่อนสนิทเสนอราคาสูงกว่าราคาตลาดและไม่มีการแจกแจงรายละเอียดเนื้อผ้า'
+          },
+          {
+            icon: '📊',
+            label: 'ข้อเสนอจากร้านอื่น',
+            detail: 'มีร้านค้าอื่นที่พร้อมเสนอราคาถูกกว่าและมีตัวอย่างผลงานชัดเจน แต่ไม่ได้รับโอกาสยื่นเสนอราคา'
+          },
+          {
+            icon: '🤝',
+            label: 'ความสัมพันธ์ส่วนตัว',
+            detail: 'ไม่มีการเปิดเผยความสัมพันธ์ส่วนตัวระหว่างผู้ตัดสินใจกับเจ้าของร้านให้คณะกรรมการทราบ'
+          }
+        ],
+        question: 'การ "ไว้ใจคนคุ้นเคย" เพียงอย่างเดียวในการจัดซื้อจัดจ้าง อาจเกิดผลเสียอย่างไรต่อความโปร่งใส?',
+        hintWrong: 'ความไว้ใจส่วนตัวไม่สามารถใช้แทนเกณฑ์มาตรฐานที่ตรวจสอบได้ การเปิดโอกาสให้เปรียบเทียบอย่างเป็นธรรมช่วยป้องกันผลประโยชน์ทับซ้อนครับ',
+        options: [
+          {
+            text: 'ให้เพื่อนทำเสมอเพราะสนิทกันมานาน ทำให้ประสานงานได้ง่ายกว่าคนนอก',
+            isCorrect: false
+          },
+          {
+            text: 'อาจเกิดผลประโยชน์ทับซ้อนและได้ของไม่คุ้มค่า ควรเปิดเผยเกณฑ์คัดเลือกและเปรียบเทียบคุณภาพ-ราคาอย่างเป็นธรรม',
+            isCorrect: true
+          },
+          {
+            text: 'ปิดข้อมูลราคาไว้ไม่ให้สมาชิกคนอื่นรู้ เพื่อป้องกันการวิพากษ์วิจารณ์',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การเลือกผู้รับจ้างจากความสนิทสนมโดยไม่เปิดโอกาสให้เปรียบเทียบข้อเสนออย่างโปร่งใส เสี่ยงต่อการเกิดผลประโยชน์ทับซ้อน (Conflict of Interest) การใช้เกณฑ์มาตรฐานที่เปิดเผยจะสร้างความเป็นธรรมแก่ทุกฝ่ายครับ'
+      },
+      {
+        code: 'CASE_07',
+        emoji: '📢',
+        title: 'รายงานระบุ "เสร็จสมบูรณ์ 100%" แต่ยังไม่เริ่มใช้งาน',
+        location: '📍 ลานกิจกรรมอเนกประสงค์',
+        pillar: 'การตรวจสอบข้อเท็จจริงภาคสนามเทียบกับเอกสาร',
+        sceneGradient: 'linear-gradient(135deg, #bae6fd 0%, #c7d2fe 100%)',
+        npcAvatar: '👷‍♂️',
+        npcName: 'ผู้ดูแลอาคารสถานที่',
+        dialogue: 'นักสืบครับ! เอกสารรายงานความคืบหน้าระบุว่าซ่อมแซมบอร์ดประชาสัมพันธ์และระบบเสียงเสร็จสมบูรณ์ 100% แล้ว แต่พอเราสแกน Marker ดูพื้นที่จริงกลับยังไม่มีการติดตั้งเลยครับ!',
+        clues: [
+          {
+            icon: '📑',
+            label: 'รายงานความคืบหน้า',
+            detail: 'ระบุข้อความว่า "ดำเนินการติดตั้งและทดสอบระบบเสียงเสร็จสิ้น 100%" พร้อมขออนุมัติปิดโครงการ'
+          },
+          {
+            icon: '📸',
+            label: 'ภาพถ่ายหน้างานปัจจุบัน',
+            detail: 'พื้นที่ติดตั้งยังว่างเปล่า สายลำโพงยังม้วนเก็บอยู่ในกล่อง และบอร์ดยังไม่ได้ซ่อมแซม'
+          },
+          {
+            icon: '✍️',
+            label: 'ใบส่งมอบงาน',
+            detail: 'มีผู้ลงนามรับรองในกระดาษโดยไม่ได้ลงพื้นที่มาตรวจดูสภาพหน้างานจริง'
+          }
+        ],
+        question: 'เมื่อข้อมูลในเอกสารรายงานขัดแย้งกับข้อเท็จจริงภาคสนาม นักสืบควรดำเนินการอย่างไร?',
+        hintWrong: 'ห้ามเซ็นรับรองตามเอกสารเพียงอย่างเดียว ต้องยึดข้อเท็จจริงจากการลงพื้นที่ตรวจสอบหน้างานจริงเป็นหลักครับ',
+        options: [
+          {
+            text: 'เซ็นรับรองตามเอกสารเพราะเขียนรายละเอียดไว้ครบถ้วนแล้ว',
+            isCorrect: false
+          },
+          {
+            text: 'ตรวจสอบข้อเท็จจริงกับผู้รับผิดชอบและลงตรวจหน้างานจริงให้ครบถ้วนก่อนรับรองความถูกต้องของรายงาน',
+            isCorrect: true
+          },
+          {
+            text: 'ลบภาพถ่ายหน้างานปัจจุบันออกเพื่อให้รายงานดูเรียบร้อย',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การตรวจรับงานหรือรับรองโครงการต้องยึดข้อเท็จจริงภาคสนามควบคู่กับเอกสารเสมอ การเซ็นรับรองทั้งที่งานยังไม่เสร็จถือเป็นการรายงานเท็จและสร้างความเสียหายต่อส่วนรวมครับ'
+      },
+      {
+        code: 'CASE_08',
+        emoji: '🪙',
+        title: 'เงินทอนจากการซื้อของส่วนรวมที่ยังไม่แจ้งยอดคืน',
+        location: '📍 ห้องฝ่ายเหรัญญิก',
+        pillar: 'ความซื่อสัตย์สุจริตและระบบตรวจสอบเงินทอน',
+        sceneGradient: 'linear-gradient(135deg, #fef3c7 0%, #fbcfe8 100%)',
+        npcAvatar: '👩‍💼',
+        npcName: 'เหรัญญิกกลุ่ม',
+        dialogue: 'นักสืบคะ! สมาชิกคนหนึ่งเบิกเงินไปซื้อของให้ส่วนรวมและได้เงินทอนกลับมา แต่เก็บเงินทอนไว้ในกระเป๋าตัวเองหลายวันโดยไม่แจ้งยอด เราควรจัดการเรื่องนี้อย่างไรดีคะ?',
+        clues: [
+          {
+            icon: '🧾',
+            label: 'บิลค่าสินค้า',
+            detail: 'เบิกเงินไป 500 บาท ซื้อสินค้าตามบิล 420 บาท มียอดเงินทอนส่วนต่าง 80 บาท'
+          },
+          {
+            icon: '📅',
+            label: 'บันทึกการส่งคืนเงิน',
+            detail: 'ผ่านไป 4 วันแล้วยังไม่มีการนำเงินทอน 80 บาทมาส่งคืนหรือแจ้งยอดให้เหรัญญิกทราบ'
+          },
+          {
+            icon: '💬',
+            label: 'คำชี้แจงเบื้องต้น',
+            detail: 'สมาชิกแจ้งว่าลืมหยิบเงินทอนออกจากกระเป๋าอีกใบและพร้อมนำมาคืนพร้อมบิลทันที'
+          }
+        ],
+        question: 'ก่อนตัดสินใจว่าเป็นการทุจริตหรือไม่ ต้องตรวจสอบประเด็นใดและวางแนวทางแก้ไขอย่างไร?',
+        hintWrong: 'ตรวจสอบยอดเงินตามบิล รับฟังคำชี้แจงอย่างเป็นธรรม และวางกติกาการส่งคืนเงินทอนและหลักฐานให้ชัดเจนครับ',
+        options: [
+          {
+            text: 'ตรวจสอบยอดเงินตามบิลและรับฟังคำชี้แจงอย่างเป็นธรรม พร้อมกำหนดระเบียบให้ส่งมอบเงินทอนและหลักฐานตามเวลาที่กำหนด',
+            isCorrect: true
+          },
+          {
+            text: 'ปล่อยผ่านไปเลยไม่ต้องทวงถามเพราะเงินทอนเหลือแค่ 80 บาท',
+            isCorrect: false
+          },
+          {
+            text: 'ประณามว่าทุจริตทันทีโดยไม่ตรวจสอบบิลและไม่ฟังเหตุผลใดๆ',
+            isCorrect: false
+          }
+        ],
+        explanation: 'เงินส่วนรวมแม้เพียงบาทเดียวก็ต้องตรวจสอบได้ การตรวจสอบยอดเงินตามหลักฐาน รับฟังคำชี้แจงอย่างเป็นธรรม และวางระบบกำหนดเวลาคืนเงินทอนที่ชัดเจน ช่วยปลูกฝังวินัยทางการเงินและความโปร่งใสครับ'
+      },
+      {
+        code: 'CASE_09',
+        emoji: '📣',
+        title: 'การแบ่งปันข้อมูลข่าวสารและสิทธิ์อย่างไม่เท่าเทียม',
+        location: '📍 บอร์ดประชาสัมพันธ์กลาง',
+        pillar: 'ความเสมอภาคและการเข้าถึงข้อมูลอย่างโปร่งใส',
+        sceneGradient: 'linear-gradient(135deg, #d1fae5 0%, #bae6fd 100%)',
+        npcAvatar: '🧑‍🎓',
+        npcName: 'ตัวแทนสมาชิก',
+        dialogue: 'นักสืบครับ! มีโครงการฝึกอบรมฟรีที่เปิดรับจำนวนจำกัด แต่ข่าวประกาศถูกส่งเฉพาะในแชทกลุ่มเพื่อนสนิท ทำให้สมาชิกคนอื่นรู้ข่าวช้าและสมัครไม่ทัน แบบนี้เป็นธรรมไหมครับ?',
+        clues: [
+          {
+            icon: '📱',
+            label: 'ช่องทางและเวลาประกาศ',
+            detail: 'ส่งลิงก์รับสมัครในกลุ่มแชทส่วนตัวตั้งแต่เช้า แต่เพิ่งนำมาติดบอร์ดส่วนกลางตอนที่รายชื่อเต็มแล้ว'
+          },
+          {
+            icon: '📝',
+            label: 'รายชื่อผู้สมัคร',
+            detail: 'ผู้ได้รับสิทธิ์ทั้งหมดเป็นกลุ่มเพื่อนสนิทของผู้ประสานงานโครงการ'
+          },
+          {
+            icon: '⚖️',
+            label: 'เงื่อนไขการคัดเลือก',
+            detail: 'ไม่มีการประกาศเกณฑ์การคัดเลือกให้สมาชิกทุกคนทราบล่วงหน้าอย่างเปิดเผย'
+          }
+        ],
+        question: 'การจำกัดข้อมูลข่าวสารเฉพาะกลุ่มส่งผลต่อความเป็นธรรมอย่างไร และควรแก้ไขอย่างไร?',
+        hintWrong: 'ข้อมูลและโอกาสที่เป็นของส่วนรวมต้องเผยแพร่อย่างทั่วถึงพร้อมกัน ภายใต้เกณฑ์ที่โปร่งใสและตรวจสอบได้ครับ',
+        options: [
+          {
+            text: 'เก็บข้อมูลไว้เฉพาะกลุ่มเดิมเพื่อรักษาสิทธิ์ให้คนใกล้ชิดก่อน',
+            isCorrect: false
+          },
+          {
+            text: 'เผยแพร่ข้อมูลให้ทั่วถึงทุกคนพร้อมกันในช่องทางส่วนกลาง และใช้เกณฑ์การคัดเลือกที่ชัดเจนตรวจสอบได้',
+            isCorrect: true
+          },
+          {
+            text: 'เปลี่ยนรายชื่อผู้เข้าร่วมใหม่ทั้งหมดโดยไม่ต้องชี้แจงเหตุผลให้ใครทราบ',
+            isCorrect: false
+          }
+        ],
+        explanation: 'การเข้าถึงข้อมูลข่าวสารอย่างเท่าเทียมเป็นหัวใจของความโปร่งใส การปิดกั้นข้อมูลเพื่อเอื้อประโยชน์ให้พวกพ้องเป็นการเลือกปฏิบัติที่ไม่เป็นธรรม การประกาศผ่านช่องทางส่วนกลางพร้อมเกณฑ์ที่ชัดเจนจะสร้างความเป็นธรรมแก่ทุกคนครับ'
+      },
+      {
+        code: 'CASE_10',
+        emoji: '🧩',
+        title: 'พบความผิดปกติเล็กๆ น้อยๆ หลายจุดในโครงการเดียวกัน',
+        location: '📍 ศูนย์วิเคราะห์ข้อมูลคดีรวม',
+        pillar: 'การเชื่อมโยงหลักฐานอย่างเป็นระบบและการป้องกันเชิงโครงสร้าง',
+        sceneGradient: 'linear-gradient(135deg, #ddd6fe 0%, #fef3c7 100%)',
+        npcAvatar: '🕵️‍♂️',
+        npcName: 'หัวหน้าชุดสืบสวน',
+        dialogue: 'นักสืบ! ในโครงการสุดท้ายนี้ เราสแกน Marker แล้วพบทั้งยอดเงินคลาดเคลื่อนเล็กน้อย เอกสารส่งล่าช้า และจำนวนของไม่ครบตามรายการ เราจะวิเคราะห์และแก้ไขปัญหานี้อย่างไรให้ยั่งยืนที่สุด?',
+        clues: [
+          {
+            icon: '📊',
+            label: 'ชุดเอกสารโครงการทั้งหมด',
+            detail: 'พบความคลาดเคลื่อนของตัวเลขย่อยหลายจุดเมื่อนำใบเสร็จมาเทียบกับงบประมาณตั้งต้น'
+          },
+          {
+            icon: '📦',
+            label: 'บันทึกการตรวจรับพัสดุ',
+            detail: 'จำนวนสิ่งของที่ส่งมอบขาดหายไปบางรายการ และไม่มีบันทึกชี้แจงสาเหตุ'
+          },
+          {
+            icon: '⏱️',
+            label: 'หลักฐานการเบิกจ่ายย่อย',
+            detail: 'เอกสารสรุปยอดส่งล่าช้ากว่ากำหนดหลายสัปดาห์ ทำให้ตรวจสอบย้อนหลังได้ยาก'
+          }
+        ],
+        question: 'เมื่อพบความผิดปกติหลายจุดเชื่อมโยงกันในโครงการเดียว แนวทางการวิเคราะห์และแก้ไขปัญหาที่เหมาะสมที่สุดคือข้อใด?',
+        hintWrong: 'ต้องมองภาพรวมอย่างเป็นระบบ เชื่อมโยงหลักฐานทุกชิ้น หาสาเหตุที่แท้จริง และวางมาตรการป้องกันไม่ให้เกิดขึ้นซ้ำครับ',
+        options: [
+          {
+            text: 'เชื่อมโยงหลักฐานทุกชิ้นอย่างเป็นระบบ ตรวจสอบหาสาเหตุที่แท้จริง และเสนอแนวทางแก้ไขพร้อมป้องกันไม่ให้เกิดซ้ำ',
+            isCorrect: true
+          },
+          {
+            text: 'เลือกตรวจสอบเฉพาะจุดที่สบายใจที่สุดแล้วมองข้ามจุดผิดปกติอื่นๆ',
+            isCorrect: false
+          },
+          {
+            text: 'ยกเลิกเอกสารทั้งหมดทิ้งไปโดยไม่ต้องบันทึกสาเหตุหรือถอดบทเรียน',
+            isCorrect: false
+          }
+        ],
+        explanation: 'ความผิดปกติเล็กๆ น้อยๆ หลายจุดที่เกิดซ้ำอาจสะท้อนถึงช่องโหว่ของระบบการทำงานหรือการทุจริตแอบแฝง การเชื่อมโยงหลักฐานทุกชิ้นอย่างเป็นระบบ หาสาเหตุที่แท้จริง และวางมาตรการป้องกันคือสุดยอดทักษะของนักสืบต้านทุจริตครับ'
+      }
+    ];
+
+    /**
+     * 2. สถานะของแอปพลิเคชัน & LocalStorage Persistence
+     */
+    const STORAGE_KEY = 'ar_qr_detective_solved_10_v1';
+
+    let appState = {
+      soundEnabled: true,
+      isScanningQR: false,
+      handModeEnabled: false,
+      currentCase: null,
+      inspectedClues: new Set(),
+      solvedCaseCodes: new Set(),
+      typewriterTimer: null,
+      cameraStream: null
+    };
+
+    function loadSavedProgress() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        if (Array.isArray(saved)) {
+          appState.solvedCaseCodes = new Set(saved);
+        }
+      } catch (e) {}
+      updateBadgeCountHeader();
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([...appState.solvedCaseCodes]));
+      } catch (e) {}
+    }
+
+    function resetAllProgress() {
+      appState.solvedCaseCodes.clear();
+      saveProgress();
+      updateBadgeCountHeader();
+      openBadgeBook();
+      playSound('chime');
+    }
+
+    /**
+     * 2. สถานะของแอปพลิเคชัน & LocalStorage Persistence (รองรับทั้ง ปิดคดีสำเร็จ และ ตอบผิด/ข้ามข้อ)
+     */
+    const STORAGE_KEY = 'ar_qr_detective_progress_20_v2';
+
+    let appState = {
+      soundEnabled: true,
+      isScanningQR: false,
+      handModeEnabled: false,
+      currentCase: null,
+      inspectedClues: new Set(),
+      solvedCaseCodes: new Set(),
+      skippedCaseCodes: new Set(),
+      typewriterTimer: null,
+      cameraStream: null
+    };
+
+    function loadSavedProgress() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (raw && Array.isArray(raw.solved)) {
+          appState.solvedCaseCodes = new Set(raw.solved);
+        }
+        if (raw && Array.isArray(raw.skipped)) {
+          appState.skippedCaseCodes = new Set(raw.skipped);
+        }
+      } catch (e) {}
+      updateBadgeCountHeader();
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          solved: [...appState.solvedCaseCodes],
+          skipped: [...appState.skippedCaseCodes]
+        }));
+      } catch (e) {}
+    }
+
+    function resetAllProgress() {
+      appState.solvedCaseCodes.clear();
+      appState.skippedCaseCodes.clear();
+      saveProgress();
+      updateBadgeCountHeader();
+      openBadgeBook();
+      playSound('chime');
+    }
+
+    function getCompletedCount() {
+      const combined = new Set([...appState.solvedCaseCodes, ...appState.skippedCaseCodes]);
+      return combined.size;
+    }
+
+    function getCaseQRPayload(caseCode) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('case', caseCode);
+        return url.toString();
+      } catch (e) {
+        return caseCode;
+      }
+    }
+
+    function playSound(type) {
+      if (!appState.soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+
+      if (type === 'beep') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.setValueAtTime(1174.66, now + 0.08);
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.23);
+      } else if (type === 'type') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520 + Math.random() * 120, now);
+        gain.gain.setValueAtTime(0.03, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.04);
+      } else if (type === 'chime') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(659.25, now);
+        osc.frequency.exponentialRampToValueAtTime(987.77, now + 0.14);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.23);
+      } else if (type === 'fanfare') {
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          const t = now + i * 0.08;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.22, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t);
+          osc.stop(t + 0.46);
+        });
+      } else if (type === 'buzz') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.linearRampToValueAtTime(135, now + 0.3);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.33);
+      }
+    }
+
+    function toggleSound() {
+      initAudio();
+      appState.soundEnabled = !appState.soundEnabled;
+      document.getElementById('btn-sound').textContent = appState.soundEnabled ? '🔊' : '🔇';
+      if (appState.soundEnabled) playSound('chime');
+    }
+
+    function toggleTheme() {
+      initAudio();
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.getElementById('btn-theme').textContent = isDark ? '☀️' : '🌙';
+    }
+
+    /**
+     * 4. Particle Confetti Effect (หยุดลูปอัตโนมัติเมื่อพลุหมด)
+     */
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const confettiCtx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiRafId = null;
+
+    function resizeConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfetti);
+    resizeConfetti();
+
+    function launchConfetti(amount = 60) {
+      const palette = ['#38bdf8', '#f472b6', '#fbbf24', '#34d399', '#818cf8'];
+      const originX = confettiCanvas.width / 2;
+      const originY = confettiCanvas.height * 0.4;
+
+      for (let i = 0; i < amount; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 4 + Math.random() * 7.5;
+        confettiParticles.push({
+          x: originX,
+          y: originY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 3,
+          size: 6 + Math.random() * 6,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          rot: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 14,
+          alpha: 1
+        });
+      }
+
+      if (!confettiRafId) {
+        updateConfetti();
+      }
+    }
+
+    function updateConfetti() {
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.28;
+        p.rot += p.vRot;
+        p.alpha -= 0.015;
+
+        if (p.alpha <= 0 || p.y > confettiCanvas.height + 20) {
+          confettiParticles.splice(i, 1);
+          continue;
+        }
+
+        confettiCtx.save();
+        confettiCtx.globalAlpha = Math.max(0, p.alpha);
+        confettiCtx.translate(p.x, p.y);
+        confettiCtx.rotate((p.rot * Math.PI) / 180);
+        confettiCtx.fillStyle = p.color;
+        confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+        confettiCtx.restore();
+      }
+
+      if (confettiParticles.length > 0) {
+        confettiRafId = requestAnimationFrame(updateConfetti);
+      } else {
+        cancelAnimationFrame(confettiRafId);
+        confettiRafId = null;
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    /**
+     * 5. ระบบจัดการหน้าจอและกล้อง AR Passthrough + Smart Camera Fallback
+     */
+    const videoEl = document.getElementById('camera-stream');
+    const tintEl = document.getElementById('ar-camera-tint');
+    const virtualBgEl = document.getElementById('virtual-scene-bg');
+    const qrWorkerCanvas = document.getElementById('qr-worker-canvas');
+    const qrWorkerCtx = qrWorkerCanvas.getContext('2d', { willReadFrequently: true });
+
+    function showScreen(screenId) {
+      ['screen-hq', 'screen-scanner', 'screen-simulation'].forEach(id => {
+        const el = document.getElementById(id);
+        if (id === screenId) {
+          el.classList.remove('hidden');
+          el.classList.add('flex');
+        } else {
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        }
+      });
+    }
+
+    function closeModal(modalId) {
+      document.getElementById(modalId).classList.add('hidden');
+    }
+
+    async function startCameraStream(forceRestart = false) {
+      if (appState.cameraStream && !forceRestart) {
+        videoEl.classList.remove('hidden');
+        tintEl.classList.remove('hidden');
+        virtualBgEl.classList.add('hidden');
+        return { ok: true };
+      }
+
+      if (forceRestart && appState.cameraStream) {
+        appState.cameraStream.getTracks().forEach(t => t.stop());
+        appState.cameraStream = null;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return { ok: false, reason: 'เบราว์เซอร์นี้ไม่รองรับการเปิดกล้อง (ต้องเปิดผ่าน HTTPS หรือเบราว์เซอร์สมัยใหม่)' };
+      }
+
+      try {
+        // บังคับใช้เฉพาะกล้องหน้า (facingMode: 'user')
+        const constraints = {
+          video: {
+            facingMode: 'user',
+            width: { ideal: 640 },
+            height: { ideal: 480 }
+          },
+          audio: false
+        };
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        appState.cameraStream = stream;
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        videoEl.classList.remove('hidden');
+        tintEl.classList.remove('hidden');
+        virtualBgEl.classList.add('hidden');
+        return { ok: true };
+      } catch (err) {
+        let reason = 'ไม่ได้รับอนุญาตให้เข้าถึงกล้องหน้า หรือเปิดอยู่ในหน้าต่างพรีวิวที่บล็อกกล้อง';
+        if (err && err.name === 'NotFoundError') {
+          reason = 'ไม่พบอุปกรณ์กล้องหน้าบนเครื่องนี้';
+        } else if (err && err.name === 'NotAllowedError') {
+          reason = 'สิทธิ์การใช้งานกล้องหน้าถูกปิดกั้น กรุณากดอนุญาตกล้องที่แถบที่อยู่เว็บ หรือใช้ปุ่มอัปโหลดรูป QR ด้านล่าง';
+        }
+        return { ok: false, reason };
+      }
+    }
+
+    function stopCameraStream() {
+      appState.isScanningQR = false;
+      virtualBgEl.classList.add('hidden');
+      if (appState.cameraStream && !appState.handModeEnabled) {
+        appState.cameraStream.getTracks().forEach(track => track.stop());
+        appState.cameraStream = null;
+        videoEl.srcObject = null;
+        videoEl.classList.add('hidden');
+        tintEl.classList.add('hidden');
+      }
+    }
+
+    /**
+     * 6. ระบบสแกน QR Code จริงผ่านกล้องหน้า (jsQR) + อัปโหลดไฟล์รูปภาพ QR Code
+     */
+    async function openQRScanner(forceRestart = false) {
+      initAudio();
+      playSound('chime');
+      document.getElementById('hq-alert-box').classList.add('hidden');
+      document.getElementById('camera-fallback-alert').classList.add('hidden');
+      showScreen('screen-scanner');
+
+      const statusText = document.getElementById('scanner-status-text');
+      const overlayMsg = document.getElementById('viewfinder-overlay-msg');
+      statusText.textContent = '🤳 กำลังเปิดกล้องหน้านักสืบ...';
+
+      const res = await startCameraStream(forceRestart);
+      if (!res.ok) {
+        statusText.textContent = '⚠️ โหมดสแกนสำรองพร้อมใช้งาน';
+        overlayMsg.textContent = 'ใช้ปุ่มอัปโหลดรูป QR หรือจำลองสแกนด้านล่าง';
+        document.getElementById('camera-error-reason').textContent = res.reason;
+        document.getElementById('camera-fallback-alert').classList.remove('hidden');
+        return;
+      }
+
+      statusText.textContent = '🔍 ยกการ์ด QR Code ส่องหน้ากล้อง...';
+      overlayMsg.textContent = 'ส่อง QR Code ให้อยู่ในกรอบ';
+      appState.isScanningQR = true;
+      requestAnimationFrame(scanQRFrameLoop);
+    }
+
+    function scanQRFrameLoop() {
+      if (!appState.isScanningQR) return;
+
+      if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA && typeof jsQR !== 'undefined') {
+        const w = 360;
+        const h = 270;
+        qrWorkerCanvas.width = w;
+        qrWorkerCanvas.height = h;
+        qrWorkerCtx.drawImage(videoEl, 0, 0, w, h);
+
+        const imageData = qrWorkerCtx.getImageData(0, 0, w, h);
+        const qrResult = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' });
+
+        if (qrResult && qrResult.data) {
+          appState.isScanningQR = false;
+          handleQRDetected(qrResult.data.trim());
+          return;
+        }
+      }
+
+      requestAnimationFrame(scanQRFrameLoop);
+    }
+
+    function triggerQRImageUpload() {
+      initAudio();
+      playSound('chime');
+      document.getElementById('qr-file-input').click();
+    }
+
+    function handleQRImageUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          const maxDim = 600;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          qrWorkerCanvas.width = w;
+          qrWorkerCanvas.height = h;
+          qrWorkerCtx.drawImage(img, 0, 0, w, h);
+
+          if (typeof jsQR !== 'undefined') {
+            const imageData = qrWorkerCtx.getImageData(0, 0, w, h);
+            const code = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' });
+            if (code && code.data) {
+              handleQRDetected(code.data.trim());
+            } else {
+              playSound('buzz');
+              document.getElementById('scanner-status-text').textContent = '❌ ไม่พบ QR Code ในรูปภาพนี้ ลองเลือกรูปอื่นนะ!';
+            }
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function handleQRDetected(rawData) {
+      playSound('beep');
+      const upper = rawData.toUpperCase();
+
+      // รองรับทั้งข้อความ "CASE_01" และ URL ที่มี "?case=CASE_01" (จับคู่เลขคดีแม่นยำไม่สลับ CASE_01 กับ CASE_10)
+      let matchedCase = null;
+      const codeMatch = upper.match(/CASE[_-]?(\d{1,2})/);
+      if (codeMatch) {
+        const num = parseInt(codeMatch[1], 10);
+        const formattedCode = `CASE_${String(num).padStart(2, '0')}`;
+        matchedCase = DETECTIVE_CASES.find(c => c.code === formattedCode);
+      }
+      if (!matchedCase) {
+        matchedCase = DETECTIVE_CASES.find(c => upper.includes(c.code));
+      }
+      if (!matchedCase) {
+        playSound('buzz');
+        document.getElementById('scanner-status-text').textContent = '⚠️ QR Code นี้ไม่ใช่การ์ดคดีในเกม ลองส่องการ์ดคดี 01-20 นะครับ';
+        setTimeout(() => {
+          if (document.getElementById('screen-scanner').classList.contains('flex')) {
+            appState.isScanningQR = true;
+            requestAnimationFrame(scanQRFrameLoop);
+          }
+        }, 1200);
+        return;
+      }
+
+      document.getElementById('scanner-status-text').textContent = `✅ พบเบาะแส: ${matchedCase.code} (${matchedCase.title})`;
+      setTimeout(() => {
+        startCaseSimulation(matchedCase.code);
+      }, 420);
+    }
+
+    function stopCameraAndGoHQ() {
+      stopCameraStream();
+      showScreen('screen-hq');
+    }
+
+    /**
+     * 7. หน้าต่าง "การ์ด QR Code ทั้ง 20 คดี" (สร้าง QR Code จริง + บันทึก PNG + พิมพ์ A4)
+     */
+    let qrCardsGenerated = false;
+
+    function openQRCardsModal() {
+      initAudio();
+      playSound('chime');
+      document.getElementById('modal-qr-cards').classList.remove('hidden');
+
+      if (!qrCardsGenerated) {
+        const listEl = document.getElementById('qr-cards-list');
+        listEl.innerHTML = '';
+
+        DETECTIVE_CASES.forEach((c) => {
+          const card = document.createElement('div');
+          card.className = 'w-full bg-white/95 dark:bg-slate-800/95 rounded-2xl p-3 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 text-left shadow-sm';
+
+          const qrContainerId = `qr-img-${c.code}`;
+          card.innerHTML = `
+            <div id="${qrContainerId}" class="w-24 h-24 bg-white p-2 rounded-xl border-2 border-slate-200 shrink-0 flex items-center justify-center"></div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="inline-block px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-extrabold">${c.code}</span>
+                <span class="text-[10px] font-bold text-sky-700 dark:text-sky-300 truncate">${c.station}</span>
+              </div>
+              <p class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white truncate mt-0.5">${c.emoji} ${c.title}</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${c.pillar}</p>
+              <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                <button onclick="downloadSingleQRCard('${c.code}')"
+                  class="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold active:scale-95 transition">
+                  📥 บันทึกรูป .PNG
+                </button>
+                <button onclick="closeModal('modal-qr-cards'); startCaseSimulation('${c.code}')"
+                  class="px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-[11px] font-bold active:scale-95 transition">
+                  ▶ เล่นคดีนี้
+                </button>
+              </div>
+            </div>
+          `;
+          listEl.appendChild(card);
+
+          if (typeof QRCode !== 'undefined') {
+            new QRCode(document.getElementById(qrContainerId), {
+              text: getCaseQRPayload(c.code),
+              width: 80,
+              height: 80,
+              colorDark: '#0f172a',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          }
+        });
+        qrCardsGenerated = true;
+      }
+    }
+
+    function downloadSingleQRCard(caseCode) {
+      initAudio();
+      playSound('chime');
+      const caseObj = DETECTIVE_CASES.find(c => c.code === caseCode);
+      const qrBox = document.getElementById(`qr-img-${caseCode}`);
+      if (!caseObj || !qrBox) return;
+
+      const sourceCanvas = qrBox.querySelector('canvas');
+      const sourceImg = qrBox.querySelector('img');
+
+      const cardCanvas = document.createElement('canvas');
+      cardCanvas.width = 460;
+      cardCanvas.height = 550;
+      const ctx = cardCanvas.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cardCanvas.width, cardCanvas.height);
+
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(16, 16, cardCanvas.width - 32, cardCanvas.height - 32);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 28px Prompt, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`🔍 ${caseObj.code}`, cardCanvas.width / 2, 66);
+
+      ctx.fillStyle = '#0284c7';
+      ctx.font = 'bold 15px Prompt, sans-serif';
+      ctx.fillText(caseObj.station, cardCanvas.width / 2, 94);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 16px Prompt, sans-serif';
+      const shortTitle = caseObj.title.length > 32 ? caseObj.title.slice(0, 32) + '...' : caseObj.title;
+      ctx.fillText(shortTitle, cardCanvas.width / 2, 122);
+
+      const drawAndSave = (imgEl) => {
+        ctx.drawImage(imgEl, 105, 148, 250, 250);
+        ctx.fillStyle = '#059669';
+        ctx.font = 'bold 16px Prompt, sans-serif';
+        ctx.fillText('สแกนด้วยโหมด AR QR Detective', cardCanvas.width / 2, 445);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '14px Prompt, sans-serif';
+        ctx.fillText('วิชาต้านทุจริตศึกษา (ปฏิบัติการ 20 คดี)', cardCanvas.width / 2, 478);
+
+        const link = document.createElement('a');
+        link.download = `${caseObj.code}_QR_Card.png`;
+        link.href = cardCanvas.toDataURL('image/png');
+        link.click();
+      };
+
+      if (sourceCanvas) {
+        drawAndSave(sourceCanvas);
+      } else if (sourceImg && sourceImg.src) {
+        const tempImg = new Image();
+        tempImg.onload = () => drawAndSave(tempImg);
+        tempImg.src = sourceImg.src;
+      }
+    }
+
+    function printAllQRCards() {
+      initAudio();
+      playSound('chime');
+      const printWin = window.open('', '_blank', 'width=900,height=950');
+      if (!printWin) return;
+
+      let cardsHtml = '';
+      DETECTIVE_CASES.forEach((c) => {
+        const qrBox = document.getElementById(`qr-img-${c.code}`);
+        const canvas = qrBox ? qrBox.querySelector('canvas') : null;
+        const img = qrBox ? qrBox.querySelector('img') : null;
+        const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+
+        cardsHtml += `
+          <div style="border: 2px dashed #0284c7; border-radius: 18px; padding: 14px; text-align: center; width: 210px; background: #fff; page-break-inside: avoid;">
+            <div style="font-weight: 800; font-size: 16px; color: #0f172a;">🔍 ${c.code}</div>
+            <div style="font-weight: 700; font-size: 11px; color: #0284c7; margin-top: 2px;">${c.station}</div>
+            <div style="font-weight: 700; font-size: 12px; color: #334155; margin: 4px 0 10px; min-height: 32px;">${c.title}</div>
+            <img src="${dataUrl}" style="width: 145px; height: 145px; margin: 0 auto; display: block;" />
+            <div style="font-size: 11px; color: #059669; font-weight: 700; margin-top: 10px;">สแกนเพื่อเข้าสู่ฉากจำลอง AR</div>
+          </div>
+        `;
+      });
+
+      printWin.document.write(`
+        <!DOCTYPE html>
+        <html lang="th">
+        <head>
+          <meta charset="UTF-8" />
+          <title>พิมพ์การ์ด QR Code 20 คดี - นักสืบต้านทุจริต</title>
+          <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;700;800&display=swap" rel="stylesheet" />
+          <style>
+            body { font-family: 'Prompt', sans-serif; padding: 20px; text-align: center; }
+            .grid { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 18px; }
+          </style>
+        </head>
+        <body>
+          <h2 style="margin:0;">🕵️‍♂️ การ์ดหลักฐาน QR Code ทั้ง 20 คดี (วิชาต้านทุจริตศึกษา)</h2>
+          <p style="color:#475569; font-size:13px;">ตัดตามเส้นประและนำไปวางตามฐานทั้ง 20 แห่ง เพื่อใช้กล้องหน้าในเกมส่องสแกน</p>
+          <div class="grid">${cardsHtml}</div>
+          <script>window.onload = function() { setTimeout(function() { window.print(); }, 400); };<\/script>
+        </body>
+        </html>
+      `);
+      printWin.document.close();
+    }
+
+    /**
+     * 8. หน้าต่างแผนผังภารกิจ 20 ฐาน (Interactive Map / Grid 1-20)
+     */
+    function openQuickCaseSelector() {
+      initAudio();
+      playSound('chime');
+      const listEl = document.getElementById('quick-cases-list');
+      listEl.innerHTML = '';
+
+      DETECTIVE_CASES.forEach((c, index) => {
+        const isSolved = appState.solvedCaseCodes.has(c.code);
+        const isSkipped = !isSolved && appState.skippedCaseCodes.has(c.code);
+        const numStr = String(index + 1).padStart(2, '0');
+        const btn = document.createElement('button');
+        btn.className = `p-3 rounded-2xl border-2 flex flex-col justify-between text-left transition hover:scale-[1.02] active:scale-95 shadow-sm ${
+          isSolved
+            ? 'bg-emerald-50/95 dark:bg-emerald-950/60 border-emerald-400'
+            : isSkipped
+              ? 'bg-amber-50/95 dark:bg-amber-950/50 border-amber-400'
+              : 'bg-white/95 dark:bg-slate-800/95 border-sky-200 dark:border-slate-700 hover:border-sky-400'
+        }`;
+        btn.innerHTML = `
+          <div class="w-full flex items-center justify-between gap-2 mb-1.5">
+            <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
+              isSolved ? 'bg-emerald-500 text-white' : isSkipped ? 'bg-amber-500 text-white' : 'bg-sky-100 text-sky-900'
+            }">ฐาน ${numStr} • ${c.code}</span>
+            <span class="text-2xl">${c.emoji}</span>
+          </div>
+          <p class="text-xs font-extrabold text-slate-800 dark:text-white line-clamp-1">${c.title}</p>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">${c.station.replace(/^ฐานที่ \d+:\s*/, '')}</p>
+          <div class="w-full flex items-center justify-between mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-700">
+            <span class="text-[10px] font-bold ${
+              isSolved ? 'text-emerald-700 dark:text-emerald-300' : isSkipped ? 'text-amber-700 dark:text-amber-300' : 'text-sky-600 dark:text-sky-300'
+            }">
+              ${isSolved ? 'ปิดคดีสำเร็จ 🎖️' : isSkipped ? 'ตอบผิด/ข้ามข้อ ⏭️' : 'เลือกเล่นได้ทันที 🔍'}
+            </span>
+            <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">เข้าฐาน ▶</span>
+          </div>
+        `;
+        btn.onclick = () => {
+          closeModal('modal-quick-cases');
+          startCaseSimulation(c.code);
+        };
+        listEl.appendChild(btn);
+      });
+
+      document.getElementById('modal-quick-cases').classList.remove('hidden');
+    }
+
+    /**
+     * 9. โหมดจำลองเหตุการณ์ AR (AR Crime Scene Simulation)
+     */
+    async function startCaseSimulation(caseCode) {
+      initAudio();
+      const caseObj = DETECTIVE_CASES.find(c => c.code === caseCode) || DETECTIVE_CASES[0];
+      appState.currentCase = caseObj;
+      appState.inspectedClues.clear();
+
+      // พยายามเปิดกล้องฉากหลัง AR Passthrough หากไม่ได้ให้แสดงฉากจำลองสถานที่เกิดเหตุสวยๆ แทน
+      const camRes = await startCameraStream(false);
+      const bgBadge = document.getElementById('sim-bg-badge');
+      if (camRes.ok) {
+        virtualBgEl.classList.add('hidden');
+        bgBadge.textContent = '● กล้องหน้า AR สด';
+      } else {
+        virtualBgEl.style.background = caseObj.sceneGradient;
+        virtualBgEl.classList.remove('hidden');
+        bgBadge.textContent = '● ฉากจำลอง AR';
+      }
+
+      document.getElementById('sim-case-code').textContent = caseObj.code;
+      document.getElementById('sim-case-title').textContent = caseObj.title;
+      document.getElementById('sim-location').textContent = caseObj.location;
+      document.getElementById('sim-npc-avatar').textContent = caseObj.npcAvatar;
+      document.getElementById('sim-npc-name').textContent = caseObj.npcName;
+      document.getElementById('clue-inspector-box').classList.add('hidden');
+
+      updateClueProgressUI();
+      renderInteractiveClues(caseObj);
+      showScreen('screen-simulation');
+
+      runTypewriter(caseObj.dialogue);
+    }
+
+    function runTypewriter(fullText) {
+      clearInterval(appState.typewriterTimer);
+      const targetEl = document.getElementById('sim-dialogue-text');
+      targetEl.textContent = '';
+      let index = 0;
+
+      appState.typewriterTimer = setInterval(() => {
+        if (index < fullText.length) {
+          targetEl.textContent += fullText.charAt(index);
+          if (index % 3 === 0) playSound('type');
+          index++;
+        } else {
+          clearInterval(appState.typewriterTimer);
+        }
+      }, 24);
+    }
+
+    function renderInteractiveClues(caseObj) {
+      const grid = document.getElementById('sim-clues-grid');
+      grid.innerHTML = '';
+
+      caseObj.clues.forEach((clue, idx) => {
+        const btn = document.createElement('button');
+        btn.id = `clue-btn-${idx}`;
+        btn.className = 'py-3 px-2 rounded-2xl bg-sky-100/95 dark:bg-slate-800 border-2 border-sky-300 dark:border-sky-700 flex flex-col items-center justify-center text-center shadow-sm hover:scale-105 active:scale-95 transition';
+        btn.innerHTML = `
+          <span class="text-2xl mb-1">${clue.icon}</span>
+          <span class="text-[11px] font-extrabold text-slate-800 dark:text-white leading-tight">${clue.label}</span>
+          <span id="clue-tag-${idx}" class="mt-1 text-[10px] font-bold text-sky-700 dark:text-sky-300">แตะตรวจ 🔍</span>
+        `;
+        btn.onclick = () => inspectClue(idx);
+        grid.appendChild(btn);
+      });
+    }
+
+    function inspectClue(index) {
+      initAudio();
+      playSound('chime');
+      const clue = appState.currentCase.clues[index];
+      appState.inspectedClues.add(index);
+
+      const btn = document.getElementById(`clue-btn-${index}`);
+      const tag = document.getElementById(`clue-tag-${index}`);
+      btn.classList.remove('bg-sky-100/95', 'border-sky-300');
+      btn.classList.add('bg-emerald-100/95', 'dark:bg-emerald-900/50', 'border-emerald-400');
+      tag.textContent = 'ตรวจแล้ว ✓';
+      tag.className = 'mt-1 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300';
+
+      const box = document.getElementById('clue-inspector-box');
+      document.getElementById('inspector-title').textContent = `${clue.icon} หลักฐานที่ ${index + 1}: ${clue.label}`;
+      document.getElementById('inspector-desc').textContent = clue.detail;
+      box.classList.remove('hidden');
+
+      updateClueProgressUI();
+    }
+
+    function updateClueProgressUI() {
+      const count = appState.inspectedClues.size;
+      document.getElementById('sim-clue-progress').textContent = `หลักฐาน ${count}/3`;
+
+      const analyzeBtn = document.getElementById('btn-open-analysis');
+      if (count >= 3) {
+        analyzeBtn.disabled = false;
+        analyzeBtn.className = 'w-full mt-3.5 py-3.5 px-5 rounded-3xl bg-gradient-to-r from-amber-400 to-orange-500 text-white font-extrabold text-sm sm:text-base shadow-soft flex items-center justify-center gap-2 hover:brightness-105 active:scale-95 transition animate-pop cursor-pointer';
+        analyzeBtn.innerHTML = '<span>📂 หลักฐานครบแล้ว! เข้าสู่โหมดวิเคราะห์คดี ➔</span>';
+      } else {
+        analyzeBtn.disabled = true;
+        analyzeBtn.className = 'w-full mt-3.5 py-3.5 px-5 rounded-3xl bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-extrabold text-sm sm:text-base transition flex items-center justify-center gap-2 cursor-not-allowed';
+        analyzeBtn.innerHTML = `<span>🔒 สำรวจหลักฐานให้ครบ 3 จุดก่อนวิเคราะห์ (${count}/3)</span>`;
+      }
+    }
+
+    function exitSimulationToHQ() {
+      clearInterval(appState.typewriterTimer);
+      stopCameraStream();
+      showScreen('screen-hq');
+    }
+
+    /**
+     * 10. การวิเคราะห์และตัดสินใจ + การ์ดสรุปสำนวนคดี
+     */
+    function openAnalysisModal() {
+      if (appState.inspectedClues.size < 3) return;
+      initAudio();
+      playSound('chime');
+
+      const c = appState.currentCase;
+      document.getElementById('analysis-question').textContent = c.question;
+
+      const optionsBox = document.getElementById('analysis-options');
+      optionsBox.innerHTML = '';
+
+      const colors = [
+        'from-sky-500 to-blue-600',
+        'from-emerald-500 to-teal-600',
+        'from-pink-500 to-rose-600'
+      ];
+
+      c.options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.className = `w-full py-3 px-4 rounded-2xl bg-gradient-to-r ${colors[idx % colors.length]} text-white font-bold text-xs sm:text-sm text-left shadow-sm hover:brightness-105 active:scale-95 transition`;
+        btn.textContent = `${idx + 1}. ${opt.text}`;
+        btn.onclick = () => evaluateDecision(opt.isCorrect);
+        optionsBox.appendChild(btn);
+      });
+
+      document.getElementById('modal-analysis').classList.remove('hidden');
+    }
+
+    function evaluateDecision(isCorrect) {
+      closeModal('modal-analysis');
+      const c = appState.currentCase;
+
+      const box = document.getElementById('case-closed-box');
+      const badge = document.getElementById('closed-badge');
+      const icon = document.getElementById('closed-icon');
+      const status = document.getElementById('closed-status');
+      const feedbackHeader = document.getElementById('closed-feedback-header');
+      const actionBtn = document.getElementById('closed-action-btn');
+      const secondaryBtn = document.getElementById('closed-secondary-btn');
+
+      document.getElementById('closed-emoji').textContent = c.emoji;
+      document.getElementById('closed-title').textContent = `${c.code}: ${c.title}`;
+      document.getElementById('closed-pillar').textContent = c.pillar;
+
+      const currentIdx = DETECTIVE_CASES.findIndex(item => item.code === c.code);
+      const nextUnfinished = DETECTIVE_CASES.find((item, idx) => idx > currentIdx && !appState.solvedCaseCodes.has(item.code) && !appState.skippedCaseCodes.has(item.code))
+        || DETECTIVE_CASES.find(item => item.code !== c.code && !appState.solvedCaseCodes.has(item.code) && !appState.skippedCaseCodes.has(item.code));
+
+      if (isCorrect) {
+        playSound('fanfare');
+        launchConfetti(65);
+        appState.skippedCaseCodes.delete(c.code);
+        appState.solvedCaseCodes.add(c.code);
+        saveProgress();
+        updateBadgeCountHeader();
+
+        box.classList.remove('border-rose-400', 'border-amber-400');
+        box.classList.add('border-emerald-400');
+        badge.className = 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-sm font-extrabold mb-2';
+        icon.textContent = '🎖️';
+        status.textContent = 'ปิดคดีสำเร็จ!';
+        feedbackHeader.textContent = '📖 สรุปสำนวนคดีและหลักการต้านทุจริต:';
+        feedbackHeader.className = 'text-xs font-bold text-emerald-700 dark:text-emerald-300 mb-1';
+        document.getElementById('closed-explanation').textContent = c.explanation;
+
+        if (getCompletedCount() >= DETECTIVE_CASES.length) {
+          actionBtn.className = 'w-full py-3.5 px-6 rounded-3xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white font-extrabold text-sm sm:text-base shadow-soft active:scale-95 transition';
+          actionBtn.textContent = '🏆 สำรวจครบ 20 คดีแล้ว! รับใบประกาศเกียรติคุณ';
+          actionBtn.dataset.action = 'certificate';
+          secondaryBtn.classList.remove('hidden');
+          secondaryBtn.textContent = 'กลับหน้าศูนย์บัญชาการ';
+          secondaryBtn.dataset.action = 'hq';
+        } else {
+          actionBtn.className = 'w-full py-3.5 px-6 rounded-3xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-sm sm:text-base shadow-soft active:scale-95 transition';
+          actionBtn.textContent = '📸 สแกน QR Code คดีถัดไป';
+          actionBtn.dataset.action = 'scan_next';
+          secondaryBtn.classList.remove('hidden');
+          secondaryBtn.textContent = nextUnfinished ? `▶ ข้ามไปฐานถัดไปทันที (${nextUnfinished.code})` : 'กลับหน้าหลัก';
+          secondaryBtn.dataset.action = nextUnfinished ? 'next_case' : 'hq';
+          secondaryBtn.dataset.nextCode = nextUnfinished ? nextUnfinished.code : '';
+        }
+      } else {
+        playSound('buzz');
+        if (!appState.solvedCaseCodes.has(c.code)) {
+          appState.skippedCaseCodes.add(c.code);
+          saveProgress();
+          updateBadgeCountHeader();
+        }
+
+        box.classList.remove('border-emerald-400');
+        box.classList.add('border-amber-400');
+        badge.className = 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-amber-100 text-amber-900 text-sm font-extrabold mb-2';
+        icon.textContent = '⏭️';
+        status.textContent = 'บันทึกผล & ข้ามไปข้อต่อไปได้';
+        feedbackHeader.textContent = '💡 ข้อชี้แนะและแนวทางที่ถูกต้องของคดีนี้:';
+        feedbackHeader.className = 'text-xs font-bold text-amber-700 dark:text-amber-300 mb-1';
+        document.getElementById('closed-explanation').textContent = `${c.hintWrong} — ${c.explanation}`;
+
+        if (getCompletedCount() >= DETECTIVE_CASES.length) {
+          actionBtn.className = 'w-full py-3.5 px-6 rounded-3xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white font-extrabold text-sm sm:text-base shadow-soft active:scale-95 transition';
+          actionBtn.textContent = '🏆 สำรวจครบทั้ง 20 คดีแล้ว! ดูสรุปและใบประกาศ';
+          actionBtn.dataset.action = 'certificate';
+          secondaryBtn.classList.remove('hidden');
+          secondaryBtn.textContent = '🔄 ตอบคดีนี้อีกครั้ง';
+          secondaryBtn.dataset.action = 'retry';
+        } else {
+          actionBtn.className = 'w-full py-3.5 px-6 rounded-3xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-extrabold text-sm sm:text-base shadow-soft active:scale-95 transition';
+          actionBtn.textContent = nextUnfinished ? `⏭️ ข้ามไปคดีต่อไป (${nextUnfinished.code})` : '📸 สแกน QR Code คดีอื่นต่อ';
+          actionBtn.dataset.action = nextUnfinished ? 'next_case' : 'scan_next';
+          actionBtn.dataset.nextCode = nextUnfinished ? nextUnfinished.code : '';
+          secondaryBtn.classList.remove('hidden');
+          secondaryBtn.textContent = '📸 สแกน QR Code คดีอื่น / กลับหน้าหลัก';
+          secondaryBtn.dataset.action = 'scan_next';
+        }
+      }
+
+      document.getElementById('modal-case-closed').classList.remove('hidden');
+    }
+
+    function executeModalNavigation(action, nextCode) {
+      closeModal('modal-case-closed');
+      if (action === 'retry') {
+        openAnalysisModal();
+      } else if (action === 'certificate') {
+        exitSimulationToHQ();
+        openCertificateModal();
+      } else if (action === 'next_case' && nextCode) {
+        startCaseSimulation(nextCode);
+      } else if (action === 'scan_next') {
+        openQRScanner(false);
+      } else {
+        exitSimulationToHQ();
+      }
+    }
+
+    function handleClosedModalAction() {
+      const btn = document.getElementById('closed-action-btn');
+      executeModalNavigation(btn.dataset.action, btn.dataset.nextCode);
+    }
+
+    function handleClosedSecondaryAction() {
+      const btn = document.getElementById('closed-secondary-btn');
+      executeModalNavigation(btn.dataset.action, btn.dataset.nextCode);
+    }
+
+    function updateBadgeCountHeader() {
+      const solved = appState.solvedCaseCodes.size;
+      const skipped = [...appState.skippedCaseCodes].filter(code => !appState.solvedCaseCodes.has(code)).length;
+      const completed = getCompletedCount();
+      const total = DETECTIVE_CASES.length;
+      const pct = Math.round((completed / total) * 100);
+      document.getElementById('header-badge-count').textContent = `${completed}/${total}`;
+
+      const progressText = document.getElementById('hq-progress-text');
+      const progressBar = document.getElementById('hq-progress-bar');
+      const solvedEl = document.getElementById('hq-solved-count');
+      const skippedEl = document.getElementById('hq-skipped-count');
+
+      if (progressText) progressText.textContent = `สำรวจแล้ว ${completed} / ${total} คดี (${pct}%)`;
+      if (progressBar) progressBar.style.width = `${pct}%`;
+      if (solvedEl) solvedEl.textContent = `🎖️ ปิดคดีสำเร็จ: ${solved}`;
+      if (skippedEl) skippedEl.textContent = `⏭️ ตอบผิด/ข้ามข้อ: ${skipped}`;
+    }
+
+    function openBadgeBook() {
+      initAudio();
+      playSound('chime');
+      const grid = document.getElementById('badge-book-grid');
+      grid.innerHTML = '';
+
+      DETECTIVE_CASES.forEach((c) => {
+        const isSolved = appState.solvedCaseCodes.has(c.code);
+        const isSkipped = !isSolved && appState.skippedCaseCodes.has(c.code);
+        const row = document.createElement('div');
+        row.className = `w-full px-3.5 py-2.5 rounded-2xl border flex items-center justify-between text-left ${
+          isSolved
+            ? 'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700'
+            : isSkipped
+              ? 'bg-amber-50/90 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700'
+              : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 opacity-80'
+        }`;
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-2xl">${isSolved ? c.emoji : isSkipped ? '⏭️' : '🔍'}</span>
+            <div class="truncate">
+              <p class="text-xs font-extrabold text-slate-800 dark:text-white truncate">${c.code}: ${c.title}</p>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate">${c.pillar}</p>
+            </div>
+          </div>
+          <button onclick="closeModal('modal-badge-book'); startCaseSimulation('${c.code}')"
+            class="text-xs font-extrabold px-2.5 py-1 rounded-xl shrink-0 active:scale-95 transition ${
+              isSolved
+                ? 'bg-emerald-500 text-white'
+                : isSkipped
+                  ? 'bg-amber-500 text-white'
+                  : 'bg-sky-500 text-white'
+            }">
+            ${isSolved ? 'ปิดคดีแล้ว 🎖️' : isSkipped ? 'ข้ามข้อ (เล่นซ้ำ)' : 'เข้าสืบสวน ▶'}
+          </button>
+        `;
+        grid.appendChild(row);
+      });
+
+      const certBtn = document.getElementById('btn-open-certificate');
+      if (getCompletedCount() >= DETECTIVE_CASES.length) {
+        certBtn.classList.remove('hidden');
+      } else {
+        certBtn.classList.add('hidden');
+      }
+
+      document.getElementById('modal-badge-book').classList.remove('hidden');
+    }
+
+    /**
+     * 11. ใบประกาศเกียรติคุณยอดนักสืบ (Certificate Modal & PNG Export)
+     */
+    function openCertificateModal() {
+      initAudio();
+      playSound('fanfare');
+      launchConfetti(70);
+      document.getElementById('modal-certificate').classList.remove('hidden');
+    }
+
+    function downloadCertificatePNG() {
+      initAudio();
+      playSound('chime');
+      const nameVal = document.getElementById('detective-name-input').value.trim() || 'ยอดนักสืบต้านทุจริต';
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 800;
+      canvas.height = 560;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 800, 560);
+      grad.addColorStop(0, '#e0f2fe');
+      grad.addColorStop(0.5, '#fef3c7');
+      grad.addColorStop(1, '#d1fae5');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 800, 560);
+
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 12;
+      ctx.strokeRect(24, 24, 752, 512);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 34px Prompt, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🏆 ใบประกาศเกียรติคุณยอดนักสืบ 🏆', 400, 105);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '20px Prompt, sans-serif';
+      ctx.fillText('ขอมอบเกียรติบัตรนี้เพื่อแสดงว่า', 400, 165);
+
+      ctx.fillStyle = '#0284c7';
+      ctx.font = 'bold 38px Prompt, sans-serif';
+      ctx.fillText(nameVal, 400, 235);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '20px Prompt, sans-serif';
+      ctx.fillText('ได้ผ่านการสืบสวน วิเคราะห์หลักฐาน และปิดคดีต้านทุจริตครบทั้ง 20 คดี', 400, 305);
+      ctx.fillText('ด้วยความซื่อสัตย์ โปร่งใส และยึดมั่นในผลประโยชน์ส่วนรวม', 400, 340);
+
+      ctx.fillStyle = '#059669';
+      ctx.font = 'bold 22px Prompt, sans-serif';
+      ctx.fillText('🎖️ วิชาต้านทุจริตศึกษา • AR QR Detective (20 คดี) 🎖️', 400, 445);
+
+      const link = document.createElement('a');
+      link.download = `Certificate_${nameVal}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+
+    /**
+     * 12. COMPUTER VISION: MEDIAPIPE AR HANDS (ควบคุมด้วยมือไร้สัมผัส)
+     */
+    let handsModel = null;
+    let handCamera = null;
+    let isProcessingHandFrame = false;
+    let cursorX = window.innerWidth / 2;
+    let cursorY = window.innerHeight / 2;
+    let lastPinchTimestamp = 0;
+    let hoveredElement = null;
+    const arCursorEl = document.getElementById('ar-cursor');
+
+    function resetHandModeUI(errorMsg = '') {
+      appState.handModeEnabled = false;
+      isProcessingHandFrame = false;
+      const btn = document.getElementById('toggle-hand-btn');
+      const knob = document.getElementById('toggle-hand-knob');
+      const desc = document.getElementById('hand-mode-desc');
+      const alertBox = document.getElementById('hq-alert-box');
+
+      btn.setAttribute('aria-checked', 'false');
+      btn.classList.add('bg-slate-300', 'dark:bg-slate-600');
+      btn.classList.remove('bg-emerald-500');
+      knob.classList.remove('translate-x-6');
+      arCursorEl.style.display = 'none';
+
+      if (hoveredElement) {
+        hoveredElement.classList.remove('ar-hover');
+        hoveredElement = null;
+      }
+      if (!appState.isScanningQR) {
+        videoEl.classList.add('hidden');
+        tintEl.classList.add('hidden');
+      }
+      desc.textContent = 'ใช้นิ้วชี้เลื่อน • บีบนิ้วโป้ง+ชี้เพื่อคลิก';
+      if (errorMsg) {
+        alertBox.textContent = errorMsg;
+        alertBox.classList.remove('hidden');
+      }
+    }
+
+    async function toggleHandMode() {
+      initAudio();
+      const btn = document.getElementById('toggle-hand-btn');
+      const knob = document.getElementById('toggle-hand-knob');
+      const alertBox = document.getElementById('hq-alert-box');
+      const desc = document.getElementById('hand-mode-desc');
+
+      if (!appState.handModeEnabled) {
+        alertBox.classList.add('hidden');
+        desc.textContent = 'กำลังเปิดกล้องหน้าและโหลด AI...';
+
+        try {
+          if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+            throw new Error('MediaPipe Hands CDN ยังไม่พร้อม');
+          }
+
+          if (!handsModel) {
+            handsModel = new Hands({
+              locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}`
+            });
+            handsModel.setOptions({
+              maxNumHands: 1,
+              modelComplexity: 0,
+              minDetectionConfidence: 0.55,
+              minTrackingConfidence: 0.5
+            });
+            handsModel.onResults(onHandTrackingResults);
+            await handsModel.initialize();
+          }
+
+          handCamera = new Camera(videoEl, {
+            onFrame: async () => {
+              if (
+                !appState.handModeEnabled ||
+                !handsModel ||
+                isProcessingHandFrame ||
+                videoEl.readyState < 2 ||
+                videoEl.videoWidth === 0 ||
+                videoEl.videoHeight === 0
+              ) {
+                return;
+              }
+              isProcessingHandFrame = true;
+              try {
+                await handsModel.send({ image: videoEl });
+              } catch (frameErr) {
+                resetHandModeUI('ระบบตรวจจับมือขัดข้องชั่วคราว ระบบสลับกลับเป็นการแตะหน้าจอปกติแล้ว');
+              } finally {
+                isProcessingHandFrame = false;
+              }
+            },
+            width: 320,
+            height: 240
+          });
+
+          await handCamera.start();
+          videoEl.classList.remove('hidden');
+          tintEl.classList.remove('hidden');
+
+          appState.handModeEnabled = true;
+          btn.setAttribute('aria-checked', 'true');
+          btn.classList.remove('bg-slate-300', 'dark:bg-slate-600');
+          btn.classList.add('bg-emerald-500');
+          knob.classList.add('translate-x-6');
+          arCursorEl.style.display = 'flex';
+          desc.textContent = 'เปิดโหมดมือไร้สัมผัสแล้ว! ชูนิ้วชี้เพื่อเลื่อน';
+          playSound('chime');
+        } catch (err) {
+          resetHandModeUI('ไม่สามารถเปิดกล้องสำหรับโหมดไร้สัมผัสได้ กรุณาอนุญาตการใช้กล้องหรือแตะหน้าจอตามปกติ');
+          playSound('buzz');
+        }
+      } else {
+        if (handCamera) {
+          try { await handCamera.stop(); } catch (e) {}
+        }
+        resetHandModeUI();
+      }
+    }
+
+    function onHandTrackingResults(results) {
+      if (!appState.handModeEnabled) return;
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const lm = results.multiHandLandmarks[0];
+        const indexTip = lm[8];
+        const thumbTip = lm[4];
+
+        const targetX = (1 - indexTip.x) * window.innerWidth;
+        const targetY = indexTip.y * window.innerHeight;
+
+        cursorX += (targetX - cursorX) * 0.4;
+        cursorY += (targetY - cursorY) * 0.4;
+
+        arCursorEl.style.left = `${cursorX}px`;
+        arCursorEl.style.top = `${cursorY}px`;
+
+        const elUnder = document.elementFromPoint(cursorX, cursorY);
+        const btnTarget = elUnder ? elUnder.closest('button') : null;
+
+        if (hoveredElement && hoveredElement !== btnTarget) {
+          hoveredElement.classList.remove('ar-hover');
+        }
+        if (btnTarget && !btnTarget.disabled) {
+          btnTarget.classList.add('ar-hover');
+          hoveredElement = btnTarget;
+        } else {
+          hoveredElement = null;
+        }
+
+        const dist = Math.hypot(indexTip.x - thumbTip.x, indexTip.y - thumbTip.y);
+        if (dist < 0.08) {
+          arCursorEl.classList.add('pinching');
+          const now = Date.now();
+          if (now - lastPinchTimestamp > 500) {
+            lastPinchTimestamp = now;
+            if (btnTarget && !btnTarget.disabled) {
+              btnTarget.click();
+            }
+          }
+        } else {
+          arCursorEl.classList.remove('pinching');
+        }
+      } else {
+        arCursorEl.classList.remove('pinching');
+      }
+    }
+
+    /**
+     * 13. เริ่มต้นระบบ & ตรวจสอบ URL Parameter (?case=CASE_01 ถึง CASE_05)
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSavedProgress();
+
+      const params = new URLSearchParams(window.location.search);
+      const caseParam = params.get('case');
+      if (caseParam) {
+        const upperCode = caseParam.trim().toUpperCase();
+        const found = DETECTIVE_CASES.find(c => c.code === upperCode);
+        if (found) {
+          startCaseSimulation(found.code);
+        }
+      }
+    });
+  </script>
+</body>
+</html>
